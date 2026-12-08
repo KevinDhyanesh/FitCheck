@@ -19,7 +19,7 @@ A digital fitting studio that compares your measurements with a brand’s size c
 </div>
 
 > [!NOTE]
-> Fitcheck provides **rule-based fit estimates**, not a guarantee of comfort or sizing accuracy. Photo recognition uses OCR; uploaded charts do not train a model.
+> Fitcheck provides **rule-based fit estimates**, not a guarantee of comfort or sizing accuracy. Size charts are read by an AI vision model when one is configured, with on-device OCR as the fallback.
 
 ---
 
@@ -119,7 +119,8 @@ flowchart TD
 | File | Responsibility |
 |---|---|
 | [`server.mjs`](server.mjs) | Static routes, health check, product import, parsing and comparison endpoints. |
-| [`extract.mjs`](extract.mjs) | HTML metadata extraction and size-chart parsing, including supported transposed tables. |
+| [`extract.mjs`](extract.mjs) | Product details (JSON-LD, meta tags), HTML and embedded-JSON tables, dual-unit columns, fractions, half widths and transposed tables. |
+| [`vision.mjs`](vision.mjs) | Optional Claude reader for chart images and product-page text, using a strict JSON schema. |
 | [`fit.mjs`](fit.mjs) | Shared fit scoring, garment ease, body ranges and measurement reasoning. |
 | [`public/app.js`](public/app.js) | Form state, photo preparation, OCR reconstruction, chart selection and result rendering. |
 | [`public/api-client.mjs`](public/api-client.mjs) | Product-import requests, timeout handling and useful connection errors. |
@@ -157,6 +158,27 @@ npm start
 ```
 
 Open **http://127.0.0.1:3000/**. Keep the server terminal open while using the app.
+
+### AI chart reader (recommended)
+
+On-device OCR struggles with real size charts: coloured header bands, merged cells, ranges like `81–86`, two units side by side, or charts that are only a picture on the store page. With an Anthropic API key, Fitcheck sends the chart image (or the product page text) to Claude and gets back a structured table, which is then converted and checked by the same parser as everything else.
+
+```bash
+npm install
+# macOS / Linux
+ANTHROPIC_API_KEY=sk-ant-... npm start
+# Windows PowerShell
+$env:ANTHROPIC_API_KEY="sk-ant-..."; npm.cmd start
+```
+
+Get a key at https://console.anthropic.com. Optional settings: `FITCHECK_MODEL` (default `claude-opus-5-5`), `FITCHECK_VISION=off` to force on-device OCR only, `FITCHECK_VISION=on` to use a credential the SDK finds itself (for example `ant auth login`).
+
+With the reader on:
+
+- **Chart photos** go to the server and are read by the model first; if that fails, the browser OCR runs as before.
+- **Product links** are parsed for HTML tables, structured product data (JSON-LD), tables hidden inside the page's JSON (Shopify, Next.js) and Shopify's product JSON. If none hold a chart, the page text and then any "size chart" images on the page are read by the model.
+
+Each read costs roughly a cent. Chart images leave your computer when the reader is on; leave the key unset to keep everything local.
 
 ### Windows quick start
 
@@ -208,7 +230,7 @@ npm test
 
 On Windows PowerShell, use `npm.cmd test` if script execution is restricted.
 
-The suite currently contains **20 tests**, covering:
+The suite currently contains **35 tests**, covering:
 
 - Garment ease, body ranges, tight-fit penalties and missing-measurement handling.
 - Inch conversion, HTML extraction, transposed tables and sleeve-length separation.

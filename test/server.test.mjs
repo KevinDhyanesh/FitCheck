@@ -31,3 +31,11 @@ test('rejects non-HTTPS product links', async () => {
   const r=await request('/api/import',{url:'http://example.com/product'});
   assert.equal(r.status,400); assert.match(r.payload,/HTTPS/);
 });
+test('health reports whether the AI chart reader is configured', async () => {
+  const r=await request('/api/health'); assert.equal(typeof JSON.parse(r.payload).vision,'boolean');
+});
+test('the AI chart reader explains how to enable it when no key is set', async () => {
+  const saved=process.env.ANTHROPIC_API_KEY, token=process.env.ANTHROPIC_AUTH_TOKEN; delete process.env.ANTHROPIC_API_KEY; delete process.env.ANTHROPIC_AUTH_TOKEN;
+  try { const r=await request('/api/read-chart',{image:'data:image/png;base64,AAAA'}); assert.equal(r.status,503); assert.match(r.payload,/ANTHROPIC_API_KEY/); }
+  finally { if (saved!==undefined) process.env.ANTHROPIC_API_KEY=saved; if (token!==undefined) process.env.ANTHROPIC_AUTH_TOKEN=token; }
+});

@@ -1,13 +1,13 @@
-export async function requestApi(route, data, fetcher = fetch) {
+export async function requestApi(route, data, fetcher = fetch, timeout = 20000) {
   let response;
   try {
     response = await fetcher(`/api/${route}`, {
       method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(data), signal: AbortSignal.timeout(20000)
+      body: JSON.stringify(data), signal: AbortSignal.timeout(timeout)
     });
   } catch (error) {
     throw new Error(error.name === 'TimeoutError'
-      ? 'The store request timed out. Try again or upload its size-chart photo.'
+      ? (route === 'read-chart' ? 'The chart reader took too long. Try again or crop the photo to just the table.' : 'The store request timed out. Try again or upload its size-chart photo.')
       : 'Fitcheck cannot reach its server. Run npm.cmd start in the Fitcheck folder and reload this page.');
   }
   let result;
