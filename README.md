@@ -23,6 +23,21 @@ A digital fitting studio that compares your measurements with a brand’s size c
 
 ---
 
+## 📸 Screenshots
+
+![Fitcheck studio on desktop](docs/screenshots/studio.png)
+
+<table>
+<tr>
+<td width="62%" valign="top"><img src="docs/screenshots/results.png" alt="Fit score, closest size and size breakdown" /><br><sub><b>Results.</b> Fit score, closest size and a per-size breakdown.</sub></td>
+<td width="38%" valign="top"><img src="docs/screenshots/chart.png" alt="Product link, chart upload and filters" /><br><sub><b>The piece.</b> Paste a product link or upload a size-chart photo.</sub></td>
+</tr>
+</table>
+
+<p align="center"><img src="docs/screenshots/mobile.png" alt="Fitcheck on a phone" width="300" /><br><sub><b>Mobile.</b> The same studio on a phone.</sub></p>
+
+---
+
 ## ✨ Highlights
 
 <table>
