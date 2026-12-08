@@ -14,11 +14,14 @@ function readProfile() { return Object.fromEntries(Object.keys(names).map(key =>
 function preference() { return $('input[name=preference]:checked').value; }
 function invalidate() { $('#results').hidden = true; }
 function notice(message, success = false) { $('#status').innerHTML = `<div class="notice ${success ? 'success' : ''}">${escape(message)}</div>`; }
+// The server reports whether the AI chart reader (Claude vision) is configured.
+let visionReady = false;
+fetch('/api/health').then(r => r.json()).then(d => { visionReady = !!d.vision; }).catch(() => {});
 async function api(route, data) {
   // OCR already runs here: keep parsing/scoring independent of the server lifetime.
   if (route === 'parse') return {chart: parseChart(data.text || '', data.unit)};
   if (route === 'check') return {results: scoreSizes(data.profile, data.chart, data)};
-  return requestApi(route, data);
+  return requestApi(route, data, fetch, route === 'import' || route === 'read-chart' ? 120000 : 20000);
 }
 
 function store() {
@@ -55,19 +58,29 @@ function preview() {
 function showProduct() {
   $('#product-summary').hidden = !product; if (!product) return;
   $('#brand').textContent = product.brand; $('#product-title').textContent = product.title;
+  const facts = [product.price, product.material, product.fit, product.sizes?.length ? `Sizes: ${product.sizes.join(', ')}` : ''].filter(Boolean);
+  $('#product-meta').textContent = facts.join(' · '); $('#product-meta').hidden = !facts.length;
+  const image = /^https:\/\//.test(product.image || '') ? product.image : ''; $('#product-image').hidden = !image; if (image) $('#product-image').src = image;
   $('#source-link').hidden = !product.url; if (product.url) $('#source-link').href = product.url;
 }
 $('#import-form').addEventListener('submit', async e => {
   e.preventDefault(); const importJob = photoJob; $('#import').disabled = true; $('#import').textContent = 'Reading…'; notice('Looking for product details and a size table…');
   try {
-    const imported = await api('import', {url:$('#url').value});
+    const imported = await api('import', {url:$('#url').value, gender, category});
     if (importJob !== photoJob) return; // A newer uploaded photo owns the workspace.
-    if (!imported.chart?.length) { notice('Product found, but its size chart is not available as a readable table. Upload the chart photo below. Your existing chart is kept.'); return; }
+    if (!imported.chart?.length) {
+      product = imported; showProduct();
+      notice(imported.chartImages?.length && !imported.readerError && !visionReady
+        ? 'Product found. Its size chart is a picture: save or screenshot it and upload it below (or set up the AI chart reader to read it automatically). Your existing chart is kept.'
+        : 'Product found, but its size chart is not on the page (it may load only when you open the size guide). Screenshot the size guide and upload it below. Your existing chart is kept.');
+      return;
+    }
     referenceCategory = null; product = imported; chart = imported.chart; analyzedGender = null; analyzedCategory = null; photoExtractedText = null; $('#basis').value = imported.basis || 'garment'; showProduct(); preview(); $('#chart-details').open = false;
     if (chart.length) {
       const keys = ['size','chest','shoulder','waist','hip','length','inseam'].filter(k => chart.some(r => r[k] != null));
       $('#chart-text').value = [keys.join(','), ...chart.map(r => keys.map(k => r[k] ?? '').join(','))].join('\n'); $('#chart-unit').value = 'cm';
-      notice('Chart loaded. Ready to compare.', true);
+      const source = imported.reader === 'ai-image' ? 'Chart read from the store’s size-chart picture with AI. Check the numbers below.' : imported.reader === 'ai-text' ? 'Chart read from the product page text with AI. Check the numbers below.' : 'Chart loaded.';
+      notice(imported.unitGuess ? `${source} The page did not state the unit; it looks like ${imported.unitGuess === 'in' ? 'inches' : 'centimetres'}.` : `${source} Ready to compare.`, true);
       if (readProfile()[category === 'tops' ? 'chest' : 'waist']) $('#calculate').click();
     } else notice('Product details found, but no readable size table. Upload a photo of the brand size chart below.');
   } catch (err) { if (importJob === photoJob) notice(err.message); $('#chart-details').open = false; }
@@ -190,6 +203,18 @@ $('#chart-photo').addEventListener('change', () => {
     $('#photo-status').textContent = 'Photo ready. Click Read chart.';
   } catch (err) { $('#photo-status').textContent = err.message; }
 });
+// Keep enough resolution for small chart text while staying well under the upload limit.
+async function photoForUpload(file) {
+  const bitmap = await createImageBitmap(file, {imageOrientation: 'from-image'});
+  try {
+    const scale = Math.min(1, 2400 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale);
+    const context = canvas.getContext('2d'); context.fillStyle = '#fff'; context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.92);
+  } finally { bitmap.close(); }
+}
 // Enlarge small text and normalize dark chart backgrounds before recognition.
 async function prepareChartPhoto(file, lowerHalf = false, threshold = false) {
   const bitmap = await createImageBitmap(file, {imageOrientation: 'from-image'});
@@ -225,11 +250,11 @@ function detectPhotoChart(text, selectedGender, selectedCategory) {
 
   const women = /\bwomen(?:['’]s)?\b|\bfemale\b/i.test(text);
   const men = /\bmen(?:['’]s)?\b|\bmale\b/i.test(text);
-  if (women && men) throw new Error('This photo contains multiple charts. Upload just the chart matching your filters.');
-  if ((women && selectedGender === 'men') || (men && selectedGender === 'women')) throw new Error('This chart does not match the selected gender. Change the filter or photo.');
+  // Only reject a clear mismatch: unisex charts and page navigation often mention both.
+  if ((women && !men && selectedGender === 'men') || (men && !women && selectedGender === 'women')) throw new Error('This chart does not match the selected gender. Change the filter or photo.');
   const tops = /\b(tops?|shirts?|hoodies?|tees?|t-shirts?)\b/i.test(text);
   const bottoms = /\b(bottoms?|pants?|jeans?|trousers?)\b/i.test(text);
-  if ((tops && bottoms) || (tops && selectedCategory === 'bottoms') || (bottoms && selectedCategory === 'tops')) throw new Error('Choose a photo matching your Tops or Bottoms filter.');
+  if ((tops && !bottoms && selectedCategory === 'bottoms') || (bottoms && !tops && selectedCategory === 'tops')) throw new Error('Choose a photo matching your Tops or Bottoms filter.');
   return {unit: cm === inches ? null : cm ? 'cm' : 'in', basis: /\bbody\s+(?:size|measurements?)|\bto\s+fit\b/i.test(text) ? 'body' : 'garment', flat: /\bflat\b|\bpit[ -]to[ -]pit\b|\bhalf[ -](?:chest|waist|hip)\b/i.test(text)};
 }
 // Rebuild table rows from word positions, even when OCR emits one word per line.
@@ -245,21 +270,22 @@ function photoTableFromWords(words) {
     .sort((a,b) => centerX(a)-centerX(b));
   const headerName = w => {
     const t=clean(w.text);
-    return /^(SIZE|SIZES)$/.test(t) ? 'Size' : /^(CHEST|BUST)$/.test(t) ? 'Chest' : /^(LENGTH|LENGHT)$/.test(t) ? 'Length' : /^(WAIST|HIP|HIPS|SHOULDER|INSEAM)$/.test(t) ? t : 'Ignored';
+    return /^(SIZE|SIZES)$/.test(t) ? 'Size' : /^(CHEST|BUST)$/.test(t) ? 'Chest' : /^(LENGTH|LENGHT)$/.test(t) ? 'Length' : /^(SHOULDER|SHOULDERS)$/.test(t) ? 'Shoulder' : /^(WAIST|HIP|HIPS|INSEAM)$/.test(t) ? t : 'Ignored';
   };
   if (!headers.some(w => headerName(w) === 'Chest' || headerName(w) === 'WAIST')) return '';
   const rows = [];
-  const sizes = usable.filter(w => w.bbox.y0 > sizeHeader.bbox.y1 && /^(XXXS|XXS|XS|S|M|L|XL|XXL|XXXL|[2-5]XL)$/.test(clean(w.text)) && Math.abs(centerX(w)-centerX(sizeHeader)) < height*3);
+  const sizes = usable.filter(w => w.bbox.y0 > sizeHeader.bbox.y1 && /^(XXXS|XXS|XS|S|M|L|XL|XXL|XXXL|[2-5]XL|\d{1,3})$/.test(clean(w.text)) && Math.abs(centerX(w)-centerX(sizeHeader)) < height*3);
   for (const size of sizes.sort((a,b) => centerY(a)-centerY(b))) {
-    const cells = headers.map(() => '');
-    const rowWords = usable.filter(w => Math.abs(centerY(w)-centerY(size)) < height*.85);
+    const parts = headers.map(() => []);
+    const rowWords = usable.filter(w => Math.abs(centerY(w)-centerY(size)) < height*.85).sort((a,b) => centerX(a)-centerX(b));
     for (const w of rowWords) {
       let index=0;
       headers.forEach((h,i) => { if (Math.abs(centerX(w)-centerX(h)) < Math.abs(centerX(w)-centerX(headers[index]))) index=i; });
-      if (cells[index]) { cells[index]='INVALID'; continue; }
-      cells[index]=headerName(headers[index]) === 'Size' ? clean(w.text) : w.text.trim().replace(/,/g,'.');
+      parts[index].push(headerName(headers[index]) === 'Size' ? clean(w.text) : w.text.trim().replace(/,/g,'.'));
     }
-    if (cells.every((c,i) => headerName(headers[i]) === 'Ignored' || (headerName(headers[i]) === 'Size' ? !!c : /^\d+(?:\.\d+)?$/.test(c)))) rows.push(cells.join(','));
+    // Ranges such as "81 - 86" arrive as several words; join them back into one cell.
+    const cells = parts.map((p,i) => headerName(headers[i]) === 'Size' ? (p.length === 1 ? p[0] : p.length ? 'INVALID' : '') : p.join(' ').replace(/\s*[-–—~]\s*/g,'-'));
+    if (cells.every((c,i) => headerName(headers[i]) === 'Ignored' || (headerName(headers[i]) === 'Size' ? !!c && c !== 'INVALID' : /^\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?$/.test(c)))) rows.push(cells.join(','));
   }
   return rows.length ? [headers.map(headerName).join(','), ...rows].join('\n') : '';
 }
@@ -340,7 +366,33 @@ $('#chart-photo-form').addEventListener('submit', async e => {
   try {
     const file = selectedChartPhoto();
     button.disabled = true; $('#chart-photo').disabled = true;
-    button.textContent = 'Reading…'; $('#photo-status').textContent = 'Loading photo reader…';
+    button.textContent = 'Reading…';
+    if (visionReady) {
+      $('#photo-status').textContent = 'Reading the chart with AI…';
+      let read = null;
+      try { read = await api('read-chart', {image: await photoForUpload(file), gender: photoGender, category: photoCategory}); }
+      catch (err) { $('#photo-status').textContent = `${err.message} Falling back to on-device reading…`; }
+      if (job !== photoJob) return;
+      if (read) {
+        if (gender !== photoGender || category !== photoCategory) throw new Error('Filters changed. Read the chart again with your current selection.');
+        if ((read.gender === 'men' && photoGender === 'women') || (read.gender === 'women' && photoGender === 'men')) throw new Error(`This looks like a ${read.gender}'s chart. Change the Gender filter or the photo.`);
+        if (read.category && read.category !== 'unknown' && read.category !== photoCategory) throw new Error(`This looks like a chart for ${read.category}. Change the Clothing filter or the photo.`);
+        if (!read.chart.length) throw new Error(read.notes ? `No size chart found: ${read.notes}` : 'No size chart with measurements was found in this photo. Try a screenshot of just the table.');
+        const info = {unit: read.unit, basis: read.basis, flat: read.flat};
+        if (!read.unit) {
+          pendingPhotoChart = {text: read.text, info, chartGender: photoGender, chartCategory: photoCategory, job};
+          $('#photo-unit-choice').hidden = false;
+          $('#photo-status').textContent = `Chart found. Confirm the unit to continue${read.unitGuess ? ` (the values look like ${read.unitGuess === 'in' ? 'inches' : 'centimetres'})` : ''}.`;
+          $('#status').textContent = '';
+          return;
+        }
+        // Flat widths were already doubled on the server.
+        applyPhotoChart(read.chart, {...info, flat: false}, read.text, photoGender, photoCategory);
+        if (read.notes) $('#photo-status').textContent = `Chart ready. Note: ${read.notes}`;
+        return;
+      }
+    }
+    $('#photo-status').textContent = 'Loading photo reader…';
     const reader = await loadPhotoReader();
     if (job !== photoJob) return;
     worker = await reader.createWorker('eng', 1, { logger: progress => {
@@ -361,7 +413,9 @@ $('#chart-photo-form').addEventListener('submit', async e => {
       const {text} = data;
       let rebuiltWords = await rereadSizeColumn(worker, image, data.words || []);
       rebuiltWords = await rereadNumericCells(worker, image, rebuiltWords);
-      for (const word of rebuiltWords) if (/^(XS|S|M|L|XL|XXL|XXXL)$/.test(word.text.trim())) observedSizes.add(word.text.trim());
+      // Only count size labels inside the size column; stray "S"/"M"/"L" glyphs elsewhere are OCR noise.
+      const sizeColumn = rebuiltWords.find(w => /^sizes?$/i.test(w.text.trim()));
+      if (sizeColumn) for (const word of rebuiltWords) if (word.bbox.y0 > sizeColumn.bbox.y1 && Math.abs((word.bbox.x0+word.bbox.x1)/2-(sizeColumn.bbox.x0+sizeColumn.bbox.x1)/2) < (sizeColumn.bbox.x1-sizeColumn.bbox.x0)*1.5 && /^(XS|S|M|L|XL|XXL|XXXL)$/.test(word.text.trim())) observedSizes.add(word.text.trim());
       if (job !== photoJob) return;
       let info;
       try { info = detectPhotoChart(text, photoGender, photoCategory); } catch (err) { detectionError = err; continue; }

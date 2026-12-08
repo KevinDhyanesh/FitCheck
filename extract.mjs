@@ -1,42 +1,145 @@
-const decode = s => s.replace(/&nbsp;|&#160;/gi, ' ').replace(/&amp;/gi, '&').replace(/&quot;/gi, '"').replace(/&#39;/g, "'").replace(/&lt;/gi, '<').replace(/&gt;/gi, '>');
+const decode = s => s.replace(/&nbsp;|&#160;/gi, ' ').replace(/&amp;/gi, '&').replace(/&quot;/gi, '"').replace(/&#39;|&#x27;|&apos;/gi, "'").replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n));
 const clean = s => decode(s.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+export const SIZE_TOKEN = /^(?:XXXS|XXS|XS|S|M|L|XL|XXL|XXXL|XXXXL|[2-6]XL|[2-6]X|OS|ONE SIZE|\d{1,3}(?:\/\d{1,3})?|[A-Z]{1,3}\s?\d{1,3})$/i;
 const header = s => {
   s = s.toLowerCase().replace(/_/g, ' ');
-  if (/sleeve/.test(s)) return null;
-  if (/size|label/.test(s)) return 'size';
-  if (/inseam|inside leg/.test(s)) return 'inseam';
+  if (/sleeve|arm/.test(s)) return null;
+  if (/\bsize|label/.test(s)) return 'size';
+  if (/inseam|inside leg|inner leg/.test(s)) return 'inseam';
   if (/shoulder/.test(s)) return 'shoulder';
-  if (/chest|bust/.test(s)) return 'chest';
+  if (/chest|bust|pit to pit|p2p/.test(s)) return 'chest';
   if (/waist/.test(s)) return 'waist';
-  if (/hip|seat/.test(s)) return 'hip';
+  if (/\bhips?\b|seat/.test(s)) return 'hip';
   if (/length/.test(s)) return 'length';
   return null;
 };
+// A header can carry its own unit, e.g. "Chest (cm)" next to "Chest (in)".
+const headerUnit = s => {
+  const cm = /\bcm\b|centimet/i.test(s), inches = /\binch(?:es)?\b|\(\s*in\s*\)|\bin\.|[″"]/i.test(s);
+  return cm && inches ? 'both' : cm ? 'cm' : inches ? 'in' : null;
+};
+// Flat / half measurements must be doubled to get a circumference.
+const halfWidth = s => /half|flat|pit to pit|p2p|1\/2|width/i.test(s);
+const fractions = { '½': .5, '¼': .25, '¾': .75, '⅛': .125, '⅜': .375, '⅝': .625, '⅞': .875 };
+export function numbersIn(value) {
+  const v = String(value)
+    .replace(/(\d+)\s*([½¼¾⅛⅜⅝⅞])/g, (_, n, f) => String(+n + fractions[f]))
+    .replace(/(\d+)\s+(\d)\/(\d{1,2})\b/g, (_, n, a, b) => String(+n + a / b))
+    .replace(/(\d),(\d)/g, '$1.$2');
+  return v.match(/\d+(?:\.\d+)?/g)?.map(Number) || [];
+}
+function toRows(text) {
+  if (/<tr[\s>]/i.test(text)) return [...text.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map(r => [...r[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(c => clean(c[1])));
+  return text.trim().split(/\r?\n/).filter(Boolean).map(r => r.trim().split(/\t|\s*\|\s*|\s*,\s*|\s*;\s*|\s{2,}/).map(clean));
+}
 export function parseChart(text, unit = 'cm') {
-  let rows;
-  if (/<tr[\s>]/i.test(text)) rows = [...text.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map(r => [...r[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(c => clean(c[1])));
-  else rows = text.trim().split(/\r?\n/).filter(Boolean).map(r => r.trim().split(/\t|\s*\|\s*|\s*,\s*|\s*;\s*|\s{2,}/).map(clean));
+  let rows = toRows(text);
   // Some brand charts put sizes across the top and measurement names down the side.
-  const sizeRow = rows.findIndex(r => /^(sizes?|measurements?)$/i.test(r[0] || '') && r.slice(1).filter(c => /^(?:[2-5]?X{0,3}[SML]|\d{1,3})$/i.test(c)).length >= 2);
-  if (sizeRow >= 0 && rows.slice(sizeRow + 1).some(r => header(r[0]) && header(r[0]) !== 'size')) {
+  const sizeRow = rows.findIndex(r => (/^(sizes?|measurements?)$/i.test(r[0] || '') || !r[0]) && r.slice(1).filter(c => SIZE_TOKEN.test(c)).length >= 2);
+  if (sizeRow >= 0 && rows.slice(sizeRow + 1).some(r => header(r[0] || '') && header(r[0]) !== 'size')) {
     const source = rows.slice(sizeRow);
     if (!source[0].some(c => header(c) && header(c) !== 'size')) { source[0][0] = 'Size'; rows = source[0].map((_, col) => source.map(r => r[col] || '')); }
   }
-  const i = rows.findIndex(r => r.some(c => header(c) === 'size') && r.some(c => header(c) && header(c) !== 'size'));
-  if (i < 0) return [];
-  const keys = rows[i].map(header);
+  let i = rows.findIndex(r => r.some(c => header(c) === 'size') && r.some(c => header(c) && header(c) !== 'size'));
+  // Charts often leave the size column header blank or label it "US" / "UK".
+  if (i < 0) {
+    i = rows.findIndex((r, n) => r.slice(1).some(c => header(c) && header(c) !== 'size') && rows.slice(n + 1).filter(x => SIZE_TOKEN.test(x[0] || '')).length >= 2);
+    if (i < 0) return [];
+    rows[i] = ['Size', ...rows[i].slice(1)];
+  }
+  const head = rows[i];
+  const keys = head.map(header);
+  // Keep only the first size column; prefer a column in the requested unit when a field is repeated.
+  const firstSize = keys.indexOf('size');
+  keys.forEach((k, j) => { if (k === 'size' && j !== firstSize) keys[j] = null; });
+  const units = head.map(h => headerUnit(h) || unit);
+  for (const field of new Set(keys.filter(k => k && k !== 'size'))) {
+    const cols = keys.map((k, j) => k === field ? j : -1).filter(j => j >= 0 && units[j] !== 'both');
+    keys.forEach((k, j) => { if (k === field && units[j] === 'both') keys[j] = null; });
+    if (cols.length > 1) {
+      const keep = cols.find(j => units[j] === 'cm') ?? cols[0];
+      cols.forEach(j => { if (j !== keep) keys[j] = null; });
+    }
+  }
   return rows.slice(i + 1).map(cells => {
     const row = {};
-    cells.forEach((v,j) => {
+    cells.forEach((v, j) => {
       if (!keys[j]) return;
-      if (keys[j] === 'size') row.size = v;
-      else {
-        const nums = v.match(/\d+(?:\.\d+)?/g);
-        if (nums?.length && nums.length <= 2) row[keys[j]] = nums.map(n => +(Number(n) * (unit === 'in' ? 2.54 : 1)).toFixed(1)).join('-');
-      }
+      if (keys[j] === 'size') { row.size = v; return; }
+      const nums = numbersIn(v);
+      if (!nums.length || nums.length > 2) return;
+      const factor = (units[j] === 'in' ? 2.54 : 1) * (['chest', 'waist', 'hip'].includes(keys[j]) && halfWidth(head[j]) ? 2 : 1);
+      row[keys[j]] = nums.map(n => +(n * factor).toFixed(1)).join('-');
     });
     return row;
   }).filter(r => r.size && Object.keys(r).length > 1).slice(0, 30);
+}
+function jsonLdProduct(html) {
+  for (const block of html.matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+    let data; try { data = JSON.parse(block[1].trim()); } catch { continue; }
+    const queue = [data];
+    while (queue.length) {
+      const item = queue.shift();
+      if (!item || typeof item !== 'object') continue;
+      if (Array.isArray(item)) { queue.push(...item); continue; }
+      if (item['@graph']) queue.push(item['@graph']);
+      const type = [].concat(item['@type'] || []);
+      if (type.includes('Product') || type.includes('ProductGroup')) return item;
+    }
+  }
+  return null;
+}
+const first = v => Array.isArray(v) ? v[0] : v;
+function productDetails(ld) {
+  if (!ld) return {};
+  const offers = [].concat(ld.offers?.offers || ld.offers || []);
+  const variants = [].concat(ld.hasVariant || []);
+  const price = first(offers)?.price ?? first(offers)?.lowPrice ?? first([].concat(first(variants)?.offers || []))?.price;
+  const currency = first(offers)?.priceCurrency ?? first([].concat(first(variants)?.offers || []))?.priceCurrency;
+  const sizes = [...new Set([...variants.map(v => v.size), ...offers.map(o => o.itemOffered?.size), ...[].concat(ld.size || [])].map(s => typeof s === 'object' ? s?.name : s).filter(s => typeof s === 'string' && s.length < 20))];
+  const image = first(ld.image);
+  return {
+    title: typeof ld.name === 'string' ? decode(ld.name) : undefined,
+    brand: typeof ld.brand === 'string' ? ld.brand : ld.brand?.name,
+    description: typeof ld.description === 'string' ? clean(ld.description).slice(0, 400) : undefined,
+    image: typeof image === 'string' ? image : image?.url,
+    price: price != null ? `${currency ? currency + ' ' : ''}${price}` : undefined,
+    sizes,
+    material: typeof ld.material === 'string' ? ld.material : undefined,
+  };
+}
+// Shopify, Next.js and similar stores ship the description (and its size table) as escaped JSON strings.
+function unescapeEmbeddedHtml(html) {
+  return html.replace(/\\u003c/gi, '<').replace(/\\u003e/gi, '>').replace(/\\u0026/gi, '&').replace(/\\"/g, '"').replace(/\\\//g, '/').replace(/\\n|\\r|\\t/g, ' ');
+}
+function tableUnit(text) {
+  const inches = /\binch(?:es)?\b|\(\s*in\s*\)|\bin\.\s|[″]/i.test(text), cm = /\bcm\b|centimet/i.test(text);
+  return inches && !cm ? 'in' : 'cm';
+}
+// Pages may hold size charts as pictures only; keep likely candidates for the image reader.
+function chartImages(html, base) {
+  const found = [];
+  for (const tag of html.match(/<img\b[^>]*>/gi) || []) {
+    const attrs = Object.fromEntries([...tag.matchAll(/([\w:-]+)\s*=\s*["']([^"']*)["']/g)].map(m => [m[1].toLowerCase(), decode(m[2])]));
+    const src = attrs.src || attrs['data-src'] || attrs['data-original'] || (attrs.srcset || '').split(/\s+/)[0];
+    if (!src) continue;
+    if (/size[\s_-]*(?:chart|guide|table|spec)|measurement|sizechart|sizeguide/i.test(`${attrs.alt || ''} ${attrs.title || ''} ${src}`)) {
+      try { const url = new URL(src, base); if (url.protocol === 'https:' && !found.includes(url.href)) found.push(url.href); } catch {}
+    }
+  }
+  return found.slice(0, 3);
+}
+// Visible text, focused on size-related passages, for the language-model fallback.
+export function pageText(html, limit = 24000) {
+  const text = clean(html.replace(/<(script|style|svg|noscript)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<\/(p|div|li|tr|h\d|br)>/gi, '\n'));
+  if (text.length <= limit) return text;
+  const windows = [];
+  for (const m of text.matchAll(/size (?:chart|guide)|measurements?|\bchest\b|\bbust\b|\bwaist\b/gi)) windows.push([Math.max(0, m.index - 1500), m.index + 3000]);
+  if (!windows.length) return text.slice(0, limit);
+  windows.sort((a, b) => a[0] - b[0]);
+  const merged = [];
+  for (const w of windows) { const last = merged.at(-1); if (last && w[0] <= last[1]) last[1] = Math.max(last[1], w[1]); else merged.push(w); }
+  return merged.map(([a, b]) => text.slice(a, b)).join('\n…\n').slice(0, limit);
 }
 export function extractProduct(html, url) {
   const meta = (key) => {
@@ -46,12 +149,20 @@ export function extractProduct(html, url) {
     }
     return '';
   };
-  const tables = html.match(/<table\b[\s\S]*?<\/table>/gi) || [];
-  const charts = tables.map(table => {
-    const text = clean(table);
-    // Ambiguous or dual-unit charts must be reviewed manually.
-    const inches = /\binches\b|\b(in)\b/i.test(text), cm = /\bcm\b|centimet/i.test(text);
-    return inches && cm ? [] : parseChart(table, inches ? 'in' : 'cm');
-  });
-  return { title: meta('og:title') || clean(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '') || new URL(url).hostname, brand: meta('og:site_name') || new URL(url).hostname, description: meta('og:description') || meta('description'), chart: charts.sort((a,b) => b.length-a.length)[0] || [], url, source: 'Product page', needsReview: true };
+  const details = productDetails(jsonLdProduct(html));
+  const tables = [...(html.match(/<table\b[\s\S]*?<\/table>/gi) || []), ...(unescapeEmbeddedHtml(html).match(/<table\b[\s\S]*?<\/table>/gi) || [])];
+  const charts = tables.map(table => parseChart(table, tableUnit(clean(table))));
+  const host = new URL(url).hostname;
+  return {
+    title: details.title || meta('og:title') || clean(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '') || host,
+    brand: details.brand || meta('og:site_name') || host,
+    description: details.description || meta('og:description') || meta('description'),
+    image: details.image || meta('og:image') || undefined,
+    price: details.price || (meta('product:price:amount') ? `${meta('product:price:currency')} ${meta('product:price:amount')}`.trim() : undefined),
+    sizes: details.sizes || [],
+    material: details.material,
+    chart: charts.sort((a, b) => b.length - a.length)[0] || [],
+    chartImages: chartImages(html, url),
+    url, source: 'Product page', needsReview: true
+  };
 }
