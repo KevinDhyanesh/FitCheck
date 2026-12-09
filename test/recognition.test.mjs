@@ -1,7 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import vm from 'node:vm';
 import { parseChart, extractProduct, pageText } from '../extract.mjs';
 import { readChartImage, toChart, guessUnit } from '../vision.mjs';
 
@@ -63,9 +61,7 @@ test('a refusal is reported instead of producing an empty chart', async () => {
   await assert.rejects(readChartImage({ data: 'AAAA', mediaType: 'image/png' }, {}, client), /declined/);
 });
 
-const source = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
-const context = vm.createContext({});
-vm.runInContext(source.slice(source.indexOf('function detectPhotoChart'), source.indexOf('async function rereadSizeColumn')), context);
+import * as context from '../public/photo-table.mjs';
 const word = (text, x, y) => ({ text, bbox: { x0: x, y0: y, x1: x + 70, y1: y + 50 } });
 test('OCR fallback keeps range cells and numeric sizes', () => {
   const words = [word('SIZE', 0, 0), word('WAIST', 500, 0), word('HIP', 900, 0)];

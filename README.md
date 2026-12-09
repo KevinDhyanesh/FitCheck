@@ -137,7 +137,8 @@ flowchart TD
 | [`extract.mjs`](extract.mjs) | Product details (JSON-LD, meta tags), HTML and embedded-JSON tables, dual-unit columns, fractions, half widths and transposed tables. |
 | [`vision.mjs`](vision.mjs) | Optional Claude reader for chart images and product-page text, using a strict JSON schema. |
 | [`fit.mjs`](fit.mjs) | Shared fit scoring, garment ease, body ranges and measurement reasoning. |
-| [`public/app.js`](public/app.js) | Form state, photo preparation, OCR reconstruction, chart selection and result rendering. |
+| [`public/app.js`](public/app.js) | Form state, saved settings, photo preparation, chart selection and result rendering. |
+| [`public/photo-table.mjs`](public/photo-table.mjs) | On-device OCR helpers: rebuild size tables from recognised words, reread unclear cells and validate rows. |
 | [`public/api-client.mjs`](public/api-client.mjs) | Product-import requests, timeout handling and useful connection errors. |
 | [`public/style.css`](public/style.css) | Studio styling, responsive layouts, interaction states and reduced-motion rules. |
 | [`start-fitcheck.mjs`](start-fitcheck.mjs) | Startup health check, server launch and Windows browser opening. |
@@ -245,12 +246,14 @@ npm test
 
 On Windows PowerShell, use `npm.cmd test` if script execution is restricted.
 
-The suite currently contains **35 tests**, covering:
+The suite currently contains **48 tests** and runs on every push and pull request (Ubuntu and Windows) through GitHub Actions. It covers:
 
 - Garment ease, body ranges, tight-fit penalties and missing-measurement handling.
 - Inch conversion, HTML extraction, transposed tables and sleeve-length separation.
+- Column mapping (shoulder-to-hem length, under-bust), combined and tall sizes, unit notes above tables and choosing the chart that matches the selected filters.
+- Between-sizes advice and single-value body charts.
 - OCR row reconstruction, targeted numeric rereading and missing-size detection.
-- Server routes, private-address rejection, origin checks and HTTPS validation.
+- Server routes, private-address rejection, origin and host checks, and HTTPS validation.
 - Offline API errors, static-server responses and store error messages.
 
 These checks validate the code paths and fixtures. They do not establish OCR accuracy across every retailer chart or confirm that every live store is reachable.
@@ -266,7 +269,7 @@ These checks validate the code paths and fixtures. They do not establish OCR acc
 | **Sizing** | Chart parsing and comparison run in the browser after the page loads. The server also exposes parse/check endpoints for callers. |
 | **External connections** | The browser downloads OCR assets from a CDN; the server requests retailer pages for link imports. |
 | **Import restrictions** | Public HTTPS URLs only, with DNS validation, private-address rejection, pinned DNS answers, request timeouts and response-size limits. |
-| **Hosting** | The server binds to loopback. This repository is a local prototype, without authentication or a production multi-user backend. |
+| **Hosting** | The server binds to loopback and refuses requests addressed to any other host name, which blocks DNS-rebinding pages. This repository is a local prototype, without authentication or a production multi-user backend. |
 
 **Known limits:** OCR may misread small or complex charts. Fabric stretch, cut, tailoring and personal comfort can change the real fit. The garment illustration does not simulate cloth or body shape. GitHub Pages alone cannot run the Node.js product-import API.
 
