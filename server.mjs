@@ -93,11 +93,17 @@ async function productPage(raw, hints = {}) {
 export async function handleRequest(req, res) {
   const json = (code, data) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(data)); };
   try {
+    // Fitcheck only listens on this computer. Refusing other Host names stops a web page from
+    // pointing its own domain at 127.0.0.1 (DNS rebinding) to use this server.
+    const hostname = String(req.headers.host || '').replace(/:\d+$/, '').toLowerCase();
+    if (!['127.0.0.1', 'localhost', '[::1]'].includes(hostname)) return json(403, { error: 'Open Fitcheck at http://127.0.0.1 on this computer.' });
     if (req.method === 'GET' && req.url === '/api/health') return json(200, { ok: true, vision: visionConfigured() });
     if (req.method === 'POST' && ['/api/import','/api/check','/api/parse','/api/read-chart'].includes(req.url)) {
       if (req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) return json(403, { error: 'Cross-origin request rejected.' });
       let raw = ''; for await (const chunk of req) { raw += chunk; if (raw.length > (req.url === '/api/read-chart' ? 14_000_000 : 60000)) return json(413, { error: 'Input is too large.' }); }
-      const body = JSON.parse(raw);
+      let body;
+      try { body = JSON.parse(raw); } catch { return json(400, { error: 'The request was not readable. Reload Fitcheck and try again.' }); }
+      if (!body || typeof body !== 'object') return json(400, { error: 'The request was not readable. Reload Fitcheck and try again.' });
       const hints = { gender: ['women','men'].includes(body.gender) ? body.gender : undefined, category: ['tops','bottoms'].includes(body.category) ? body.category : undefined };
       if (req.url === '/api/import') return json(200, await productPage(body.url, hints));
       if (req.url === '/api/read-chart') {
@@ -111,7 +117,7 @@ export async function handleRequest(req, res) {
       return json(200, { results: scoreSizes(body.profile, body.chart, body) });
     }
     if (req.method !== 'GET') return json(405, { error: 'Method not allowed' });
-    const files = { '/api-client.mjs': ['api-client.mjs','text/javascript'], '/fit.mjs': ['../fit.mjs','text/javascript'], '/extract.mjs': ['../extract.mjs','text/javascript'], '/brand-mark.svg': ['brand-mark.svg','image/svg+xml'], '/': ['index.html','text/html'], '/app.js': ['app.js','text/javascript'], '/style.css': ['style.css','text/css'] };
+    const files = { '/api-client.mjs': ['api-client.mjs','text/javascript'], '/photo-table.mjs': ['photo-table.mjs','text/javascript'], '/fit.mjs': ['../fit.mjs','text/javascript'], '/extract.mjs': ['../extract.mjs','text/javascript'], '/brand-mark.svg': ['brand-mark.svg','image/svg+xml'], '/': ['index.html','text/html'], '/app.js': ['app.js','text/javascript'], '/style.css': ['style.css','text/css'] };
     const file = files[req.url?.split('?')[0]];
     if (!file) return json(404, { error: 'Not found' });
     res.writeHead(200, { 'Cache-Control': 'no-store', 'Content-Type': `${file[1]}; charset=utf-8`, 'X-Content-Type-Options': 'nosniff' }); res.end(await readFile(root + file[0]));
