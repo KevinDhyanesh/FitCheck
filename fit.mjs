@@ -5,6 +5,15 @@ export function scoreSizes(profile, chart, { category = 'tops', basis = 'garment
   const required = category === 'bottoms' ? ['waist', 'hip'] : ['chest', 'shoulder'];
   const ease = { chest: [4, 10], waist: category === 'bottoms' ? [0, 3] : [2, 10], hip: [2, 8], shoulder: [0, 3], length: [-2, 2], inseam: [-2, 2] };
   const shift = preference === 'relaxed' ? 4 : preference === 'close' ? -2 : 0;
+  const numbers = value => String(value ?? '').match(/\d+(?:\.\d+)?/g)?.map(Number) || [];
+  // Body charts often print one number per size ("Chest 86"): that size fits halfway to each neighbour.
+  const column = Object.fromEntries(fields.map(f => [f, [...new Set(chart.map(r => numbers(r[f])).filter(v => v.length === 1).map(v => v[0]))].sort((a, b) => a - b)]));
+  const bodyWindow = (field, value) => {
+    const values = column[field], i = values.indexOf(value);
+    const below = i > 0 ? (value - values[i - 1]) / 2 : null, above = i >= 0 && i < values.length - 1 ? (values[i + 1] - value) / 2 : null;
+    const half = gap => Math.min(4, Math.max(1, gap ?? below ?? above ?? 2));
+    return [value - half(below), value + half(above)];
+  };
   return chart.map(row => {
     const details = [];
     for (const field of fields) {
@@ -13,7 +22,7 @@ export function scoreSizes(profile, chart, { category = 'tops', basis = 'garment
       const raw = String(row[field]).match(/\d+(?:\.\d+)?/g)?.map(Number);
       if (!raw?.length || raw[0] <= 0) continue;
       let lo, hi;
-      if (basis === 'body') { lo = raw[0]; hi = raw[1] ?? raw[0]; }
+      if (basis === 'body') [lo, hi] = raw.length > 1 ? [raw[0], raw[1]] : bodyWindow(field, raw[0]);
       else {
         let [a, b] = ease[field];
         if (['chest', 'waist', 'hip'].includes(field) && !(category === 'bottoms' && field === 'waist')) { a += shift; b += shift; }
