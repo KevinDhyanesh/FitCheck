@@ -28,3 +28,13 @@ test('dual-unit tables require manual review rather than ambiguous conversion', 
   const p = extractProduct('<table><tr><th>Size</th><th>Chest cm / inches</th></tr><tr><td>M</td><td>106 / 41.7</td></tr></table>','https://example.com');
   assert.equal(p.chart.length,0);
 });
+import { betweenSizes, missingMeasurements } from '../fit.mjs';
+test('close scores between neighbouring sizes are reported smaller first', () => {
+  const chart = [{size:'S',chest:100},{size:'M',chest:106},{size:'L',chest:112}];
+  assert.deepEqual(betweenSizes([{size:'L',score:80},{size:'M',score:76},{size:'S',score:20}], chart), {smaller:'M',larger:'L'});
+  assert.equal(betweenSizes([{size:'M',score:95},{size:'L',score:60}], chart), null);
+  assert.equal(betweenSizes([{size:'M',score:50},{size:'L',score:48}], chart), null);
+});
+test('missing measurements lists only fields the chart can use', () => {
+  assert.deepEqual(missingMeasurements({chest:100}, [{size:'M',chest:106,shoulder:45,length:''}]), ['shoulder']);
+});

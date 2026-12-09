@@ -1,5 +1,5 @@
 import { parseChart } from '/extract.mjs';
-import { scoreSizes } from '/fit.mjs';
+import { scoreSizes, betweenSizes, missingMeasurements } from '/fit.mjs';
 import { requestApi } from '/api-client.mjs';
 const $ = s => document.querySelector(s);
 const names = { height: 'Height', chest: 'Chest', waist: 'Waist', hip: 'Hips', shoulder: 'Shoulders', length: 'Desired top length', inseam: 'Desired inseam' };
@@ -11,6 +11,8 @@ let analyzedCategory = null;
 const escape = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 $('#measurements').innerHTML = Object.entries(names).map(([key,label]) => `<label for="${key}">${label}<div class="input-wrap"><input id="${key}" name="${key}" type="number" min="1" max="300" step="0.1" placeholder="—"><span class="measurement-unit">cm</span></div></label>`).join('');
 function readProfile() { return Object.fromEntries(Object.keys(names).map(key => [key, $(`#${key}`).value ? +(+$(`#${key}`).value * (unit === 'in' ? 2.54 : 1)).toFixed(2) : null])); }
+const inUnit = cm => unit === 'in' ? +(cm / 2.54).toFixed(1) : +(+cm).toFixed(1);
+const showRange = value => String(value).split('-').map(inUnit).join('–') + ' ' + unit;
 function preference() { return $('input[name=preference]:checked').value; }
 function invalidate() { $('#results').hidden = true; }
 function notice(message, success = false) { $('#status').innerHTML = `<div class="notice ${success ? 'success' : ''}">${escape(message)}</div>`; }
@@ -24,6 +26,8 @@ async function api(route, data) {
   return requestApi(route, data, fetch, route === 'import' || route === 'read-chart' ? 120000 : 20000);
 }
 
+// Remember units and filters between visits; measurements are only kept after Save.
+function storeSettings() { try { localStorage.setItem('fitcheck-settings', JSON.stringify({ unit, gender, category })); } catch {} }
 function store() {
   try { localStorage.setItem('fitcheck-profile', JSON.stringify({ profile: readProfile(), preference: preference() })); $('#save-note').textContent = '✓ Measurements saved on this browser.'; }
   catch { $('#save-note').textContent = 'Storage unavailable. You can still check your fit.'; }
@@ -31,15 +35,15 @@ function store() {
 try { const saved = JSON.parse(localStorage.getItem('fitcheck-profile')); if (saved?.profile) { for (const key of Object.keys(names)) $(`#${key}`).value = saved.profile[key] || ''; const radio = $(`input[name=preference][value="${['close','regular','relaxed'].includes(saved.preference) ? saved.preference : 'regular'}"]`); radio.checked = true; } } catch {}
 $('#profile-form').addEventListener('submit', e => { e.preventDefault(); store(); });
 $('#profile-form').addEventListener('input', invalidate);
-$('#clear').addEventListener('click', () => { try { localStorage.removeItem('fitcheck-profile'); } catch {} $('#profile-form').reset(); $('#save-note').textContent = 'Your saved measurements have been cleared.'; invalidate(); });
+$('#clear').addEventListener('click', () => { try { localStorage.removeItem('fitcheck-profile'); localStorage.removeItem('fitcheck-settings'); } catch {} $('#profile-form').reset(); $('#save-note').textContent = 'Your saved measurements have been cleared.'; invalidate(); });
 $('#units').addEventListener('click', e => {
   const next = e.target.dataset.unit; if (!next || next === unit) return;
   const profile = readProfile(); unit = next;
   for (const key of Object.keys(names)) { $(`#${key}`).value = profile[key] ? +(profile[key] / (unit === 'in' ? 2.54 : 1)).toFixed(1) : ''; $(`#${key}`).max = unit === 'in' ? '118' : '300'; }
   document.querySelectorAll('.measurement-unit').forEach(el => el.textContent = unit);
-  document.querySelectorAll('[data-unit]').forEach(el => { el.classList.toggle('active',el.dataset.unit === unit); el.setAttribute('aria-pressed',el.dataset.unit === unit); });
+  document.querySelectorAll('[data-unit]').forEach(el => { el.classList.toggle('active',el.dataset.unit === unit); el.setAttribute('aria-pressed',el.dataset.unit === unit); });  storeSettings();
 });
-$('#categories').addEventListener('click', e => { if (!e.target.dataset.category) return; category = e.target.dataset.category; if (analyzedCategory && analyzedCategory !== category) { chart = []; analyzedCategory = null; analyzedGender = null; photoExtractedText = null; preview(); notice('Clothing changed. Read the matching chart photo to continue.'); } if (referenceCategory && referenceCategory !== category) { chart = []; referenceCategory = null; product = null; showProduct(); preview(); notice('Category changed. Load the matching reference chart or paste a product chart.'); } document.querySelectorAll('[data-category]').forEach(el => { el.classList.toggle('active',el.dataset.category === category); el.setAttribute('aria-pressed',el.dataset.category === category); }); invalidate(); });
+$('#categories').addEventListener('click', e => { if (!e.target.dataset.category) return; category = e.target.dataset.category; if (analyzedCategory && analyzedCategory !== category) { chart = []; analyzedCategory = null; analyzedGender = null; photoExtractedText = null; preview(); notice('Clothing changed. Read the matching chart photo to continue.'); } if (referenceCategory && referenceCategory !== category) { chart = []; referenceCategory = null; product = null; showProduct(); preview(); notice('Category changed. Load the matching reference chart or paste a product chart.'); } document.querySelectorAll('[data-category]').forEach(el => { el.classList.toggle('active',el.dataset.category === category); el.setAttribute('aria-pressed',el.dataset.category === category); }); invalidate(); storeSettings(); });
 $('#gender-filter').addEventListener('click', e => {
   if (!e.target.dataset.gender || gender === e.target.dataset.gender) return;
   gender = e.target.dataset.gender; $('#reference-range').value = gender;
@@ -48,7 +52,7 @@ $('#gender-filter').addEventListener('click', e => {
     button.setAttribute('aria-pressed', button.dataset.gender === gender);
   });
   if (analyzedGender || referenceCategory) { chart = []; analyzedGender = null; analyzedCategory = null; referenceCategory = null; photoExtractedText = null; preview(); }
-  invalidate(); notice('Gender changed. Read the matching chart photo to continue.');
+  invalidate(); storeSettings(); notice('Gender changed. Read the matching chart photo to continue.');
 });
 function preview() {
   const keys = ['size','chest','shoulder','waist','hip','length','inseam'].filter(k => chart.some(r => r[k] != null));
@@ -103,7 +107,8 @@ $('#calculate').addEventListener('click', async () => {
     const { results } = await api('check', {profile,chart,category,basis:$('#basis').value,preference:preference()});
     const usable = results.filter(r => r.score !== null); if (!usable.length) throw new Error('The chart and your measurements have no matching fields. Add the relevant measurements first.');
     const best = usable[0], recommended = best.score >= 75;
-    $('#results').innerHTML = `<div class="recommend"><div class="score-hero"><p class="eyebrow">YOUR FIT SCORE</p><div class="score-value">${best.score}<span>/100</span></div><p class="score-rating">${escape(best.label)}</p></div><div class="recommend-copy"><p class="eyebrow">${recommended ? 'YOUR CLOSEST MATCH' : 'NO STRONG MATCH'}</p><h3>${recommended ? `Size ${escape(best.size)}` : `Closest: ${escape(best.size)}`} <span style="font-size:13px;font-weight:500">${escape(best.label)}</span></h3><p>${recommended ? 'Best match among the sizes in this chart.' : `Size ${escape(best.size)} scores highest, but may not fit comfortably.`}<br>${referenceCategory ? 'Low confidence — general reference only' : escape(best.confidence) + ' confidence'}</p></div></div><details class="fit-details"><summary>View fit details <span>+</span></summary><div class="breakdown"><h3>Your size breakdown</h3>${results.map(r => `<div class="size-result"><div class="size-line"><span class="size-label">${escape(r.size)}</span><span class="rating">${escape(r.label)}</span><span class="score-text">${r.score === null ? '—' : `${r.score}/100`}</span></div><div class="bar"><span style="width:${r.score ?? 0}%"></span></div><div class="dimension-list">${r.details.map(d => `<span class="${d.score < 90 ? 'warning' : ''}" title="Your measurement: ${d.body} cm; chart: ${escape(d.chart)} cm">${escape(names[d.field])}: ${escape(d.note)}</span>`).join('')}</div></div>`).join('')}</div><p class="disclaimer">This is a rule-based estimate, not a probability or a guarantee. Scores compare chart measurements with your body and general fit allowances. Height alone cannot predict garment length. Stretch, tailoring, oversized cuts and personal preference may change the result. Missing measurements reduce confidence.</p></details>`;
+    const between = betweenSizes(results, chart), missing = missingMeasurements(profile, chart);
+    $('#results').innerHTML = `<div class="recommend"><div class="score-hero"><p class="eyebrow">YOUR FIT SCORE</p><div class="score-value">${best.score}<span>/100</span></div><p class="score-rating">${escape(best.label)}</p></div><div class="recommend-copy"><p class="eyebrow">${recommended ? 'YOUR CLOSEST MATCH' : 'NO STRONG MATCH'}</p><h3>${recommended ? `Size ${escape(best.size)}` : `Closest: ${escape(best.size)}`} <span style="font-size:13px;font-weight:500">${escape(best.label)}</span></h3><p>${recommended ? 'Best match among the sizes in this chart.' : `Size ${escape(best.size)} scores highest, but may not fit comfortably.`}<br>${referenceCategory ? 'Low confidence — general reference only' : escape(best.confidence) + ' confidence'}</p>${between ? `<p class="between">You’re between ${escape(between.smaller)} and ${escape(between.larger)}. ${preference() === 'relaxed' ? `For the relaxed fit you prefer, go with ${escape(between.larger)}.` : preference() === 'close' ? `For the close fit you prefer, go with ${escape(between.smaller)}.` : `Choose ${escape(between.larger)} for more room or ${escape(between.smaller)} for a closer fit.`}</p>` : ''}${missing.length ? `<p class="help">Add your ${escape(missing.map(f => names[f].toLowerCase()).join(', '))} to sharpen this estimate.</p>` : ''}</div></div><details class="fit-details"><summary>View fit details <span>+</span></summary><div class="breakdown"><h3>Your size breakdown</h3>${results.map(r => `<div class="size-result"><div class="size-line"><span class="size-label">${escape(r.size)}</span><span class="rating">${escape(r.label)}</span><span class="score-text">${r.score === null ? '—' : `${r.score}/100`}</span></div><div class="bar"><span style="width:${r.score ?? 0}%"></span></div><div class="dimension-list">${r.details.map(d => `<span class="${d.score < 90 ? 'warning' : ''}">${escape(names[d.field])}: ${escape(d.note)} <small>(you ${escape(showRange(d.body))} · chart ${escape(showRange(d.chart))})</small></span>`).join('')}</div></div>`).join('')}</div><p class="disclaimer">This is a rule-based estimate, not a probability or a guarantee. Scores compare chart measurements with your body and general fit allowances. Height alone cannot predict garment length. Stretch, tailoring, oversized cuts and personal preference may change the result. Missing measurements reduce confidence.</p></details>`;
     $('#results').hidden = false; $('#results').focus({preventScroll:true}); $('#results').scrollIntoView({behavior:'auto',block:'start'}); store(); notice(referenceCategory ? 'Estimate ready. Based on general sizing.' : 'Your comparison is ready.',true);
   } catch (err) { notice(err.message); } finally { $('#calculate').disabled = false; }
 });
@@ -506,3 +511,10 @@ dropZone.addEventListener('dragleave',e=>{if(!dropZone.contains(e.relatedTarget)
 dropZone.addEventListener('drop',e=>{e.preventDefault();dropZone.classList.remove('dragging');if($('#chart-photo').disabled)return;const files=e.dataTransfer.files;if(files.length!==1){$('#photo-status').textContent='Please drop one size-chart image at a time.';return;}$('#chart-photo').files=files;$('#chart-photo').dispatchEvent(new Event('change',{bubbles:true}));});
 document.addEventListener('visibilitychange',()=>document.body.classList.toggle('page-hidden',document.hidden));
 new IntersectionObserver(entries=>{for(const entry of entries)entry.target.style.animationPlayState=entry.isIntersecting?'running':'paused';}).observe($('.scan-loader span'));
+// Restore the shopper's last units and filters once every handler is in place.
+try {
+  const settings = JSON.parse(localStorage.getItem('fitcheck-settings')) || {};
+  if (settings.unit === 'in') document.querySelector('[data-unit="in"]').click();
+  if (settings.category === 'bottoms') document.querySelector('[data-category="bottoms"]').click();
+  if (settings.gender === 'men') { document.querySelector('[data-gender="men"]').click(); $('#status').textContent = ''; }
+} catch {}
