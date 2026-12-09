@@ -1,16 +1,19 @@
 const decode = s => s.replace(/&nbsp;|&#160;/gi, ' ').replace(/&amp;/gi, '&').replace(/&quot;/gi, '"').replace(/&#39;|&#x27;|&apos;/gi, "'").replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n));
 const clean = s => decode(s.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
-export const SIZE_TOKEN = /^(?:XXXS|XXS|XS|S|M|L|XL|XXL|XXXL|XXXXL|[2-6]XL|[2-6]X|OS|ONE SIZE|\d{1,3}(?:\/\d{1,3})?|[A-Z]{1,3}\s?\d{1,3})$/i;
+// Letter sizes (XS, 2XL, 1X), combined sizes (S/M), tall sizes (XLT), numeric and regional sizes (32R, UK 10).
+export const SIZE_TOKEN = /^(?:X{0,4}[SL]|M|[1-6]X[SL]?|X{0,4}[SML]\s?\/\s?X{0,4}[SML]|X{0,3}L-?T|OS|ONE SIZE|\d{1,3}(?:\/\d{1,3})?(?:\s?[RSLPT])?|[A-Z]{1,3}\s?\d{1,3})$/i;
 const header = s => {
   s = s.toLowerCase().replace(/_/g, ' ');
-  if (/sleeve|arm/.test(s)) return null;
+  // Measurements Fitcheck does not compare; "under bust" must not be read as the bust.
+  if (/sleeve|\barm(?!pit)|under\s*-?\s*bust|\bthigh|\brise\b|\bcup\b/.test(s)) return null;
   if (/\bsize|label/.test(s)) return 'size';
   if (/inseam|inside leg|inner leg/.test(s)) return 'inseam';
+  // "Length (shoulder to hem)" and "HPS" describe garment length, not shoulder width.
+  if (/length|to hem|\bhps\b/.test(s)) return 'length';
   if (/shoulder/.test(s)) return 'shoulder';
-  if (/chest|bust|pit to pit|p2p/.test(s)) return 'chest';
+  if (/chest|bust|pit to pit|armpit|p2p/.test(s)) return 'chest';
   if (/waist/.test(s)) return 'waist';
   if (/\bhips?\b|seat/.test(s)) return 'hip';
-  if (/length/.test(s)) return 'length';
   return null;
 };
 // A header can carry its own unit, e.g. "Chest (cm)" next to "Chest (in)".
@@ -19,7 +22,7 @@ const headerUnit = s => {
   return cm && inches ? 'both' : cm ? 'cm' : inches ? 'in' : null;
 };
 // Flat / half measurements must be doubled to get a circumference.
-const halfWidth = s => /half|flat|pit to pit|p2p|1\/2|width/i.test(s);
+const halfWidth = s => /half|flat|pit to pit|armpit|p2p|1\/2|width/i.test(s);
 const fractions = { '½': .5, '¼': .25, '¾': .75, '⅛': .125, '⅜': .375, '⅝': .625, '⅞': .875 };
 export function numbersIn(value) {
   const v = String(value)
@@ -112,9 +115,32 @@ function productDetails(ld) {
 function unescapeEmbeddedHtml(html) {
   return html.replace(/\\u003c/gi, '<').replace(/\\u003e/gi, '>').replace(/\\u0026/gi, '&').replace(/\\"/g, '"').replace(/\\\//g, '/').replace(/\\n|\\r|\\t/g, ' ');
 }
-function tableUnit(text) {
+function statedUnit(text) {
   const inches = /\binch(?:es)?\b|\(\s*in\s*\)|\bin\.\s|[″]/i.test(text), cm = /\bcm\b|centimet/i.test(text);
-  return inches && !cm ? 'in' : 'cm';
+  return inches === cm ? null : inches ? 'in' : 'cm';
+}
+// The table's own text decides first; otherwise a note just above it, e.g. "All measurements in inches".
+function tableUnit(text, before = '') {
+  return statedUnit(text) || statedUnit(before) || 'cm';
+}
+// Pages often hold several charts (women / men, tops / bottoms). Prefer the one matching the shopper's filters.
+function chartScore(chart, context, { gender, category } = {}) {
+  if (!chart.length) return -Infinity;
+  let score = chart.length;
+  const women = /\b(?:women|womens|ladies|female)\b/i.test(context), men = /\b(?:men|mens|male)\b/i.test(context);
+  if (gender && women !== men) score += (women ? 'women' : 'men') === gender ? 50 : -50;
+  const has = f => chart.some(r => r[f] != null);
+  if (category === 'tops') score += has('chest') ? 30 : -30;
+  if (category === 'bottoms') score += has('inseam') || (has('waist') && !has('chest')) ? 30 : -30;
+  return score;
+}
+function charts(source, hints) {
+  return [...source.matchAll(/<table\b[\s\S]*?<\/table>/gi)].map(m => {
+    const before = clean(source.slice(Math.max(0, m.index - 800), m.index).replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ')).slice(-300);
+    const table = clean(m[0]);
+    const chart = parseChart(m[0], tableUnit(table, before));
+    return { chart, score: chartScore(chart, `${before} ${table}`, hints) };
+  });
 }
 // Pages may hold size charts as pictures only; keep likely candidates for the image reader.
 function chartImages(html, base) {
@@ -141,7 +167,7 @@ export function pageText(html, limit = 24000) {
   for (const w of windows) { const last = merged.at(-1); if (last && w[0] <= last[1]) last[1] = Math.max(last[1], w[1]); else merged.push(w); }
   return merged.map(([a, b]) => text.slice(a, b)).join('\n…\n').slice(0, limit);
 }
-export function extractProduct(html, url) {
+export function extractProduct(html, url, hints = {}) {
   const meta = (key) => {
     for (const tag of html.match(/<meta\b[^>]*>/gi) || []) {
       const attrs = Object.fromEntries([...tag.matchAll(/([\w:-]+)\s*=\s*["']([^"']*)["']/g)].map(m => [m[1].toLowerCase(), decode(m[2])]));
@@ -150,8 +176,7 @@ export function extractProduct(html, url) {
     return '';
   };
   const details = productDetails(jsonLdProduct(html));
-  const tables = [...(html.match(/<table\b[\s\S]*?<\/table>/gi) || []), ...(unescapeEmbeddedHtml(html).match(/<table\b[\s\S]*?<\/table>/gi) || [])];
-  const charts = tables.map(table => parseChart(table, tableUnit(clean(table))));
+  const found = [...charts(html, hints), ...charts(unescapeEmbeddedHtml(html), hints)].sort((a, b) => b.score - a.score);
   const host = new URL(url).hostname;
   return {
     title: details.title || meta('og:title') || clean(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '') || host,
@@ -161,7 +186,7 @@ export function extractProduct(html, url) {
     price: details.price || (meta('product:price:amount') ? `${meta('product:price:currency')} ${meta('product:price:amount')}`.trim() : undefined),
     sizes: details.sizes || [],
     material: details.material,
-    chart: charts.sort((a, b) => b.length - a.length)[0] || [],
+    chart: found[0]?.chart || [],
     chartImages: chartImages(html, url),
     url, source: 'Product page', needsReview: true
   };
