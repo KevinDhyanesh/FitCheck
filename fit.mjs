@@ -41,3 +41,16 @@ export function scoreSizes(profile, chart, { category = 'tops', basis = 'garment
     return { size: row.size, score, label: score >= 90 ? 'Excellent fit' : score >= 75 ? 'Good fit' : score >= 55 ? 'Fair fit' : score >= 30 ? 'Poor fit' : 'Not a good fit', details, confidence: complete && details.length >= 3 ? 'Moderate' : 'Low' };
   }).sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
 }
+
+// When the two best sizes score almost the same, the shopper is between sizes.
+// Returns them ordered smaller → larger by their position in the chart, or null.
+export function betweenSizes(results, chart, margin = 8) {
+  const [a, b] = results.filter(r => r.score !== null);
+  if (!a || !b || a.score < 55 || b.score < 55 || a.score - b.score > margin) return null;
+  const order = size => chart.findIndex(r => r.size === size);
+  return order(a.size) < order(b.size) ? { smaller: a.size, larger: b.size } : { smaller: b.size, larger: a.size };
+}
+// Measurements the chart lists but the shopper has not entered yet.
+export function missingMeasurements(profile, chart) {
+  return fields.filter(f => !(Number(profile[f]) > 0) && chart.some(r => r[f] != null && r[f] !== ''));
+}
