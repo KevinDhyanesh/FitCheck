@@ -1,12 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import vm from 'node:vm';
 import {parseChart} from '../extract.mjs';
 import {scoreSizes} from '../fit.mjs';
-const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
-const context=vm.createContext({document:{createElement:()=>({getContext:()=>({fillRect(){},drawImage(){}})})}});
-vm.runInContext(source.slice(source.indexOf('function photoTableFromWords'),source.indexOf('function normalizePhotoTable')),context);
+import * as context from '../public/photo-table.mjs';
+// The cell re-reader crops with a canvas; a stub is enough because the worker is faked.
+globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},drawImage(){}})})};
 const word=(text,x,y)=>({text,bbox:{x0:x,y0:y,x1:x+70,y1:y+50}});
 test('numeric cell rereading recovers letters and falls back without replacing correct decimals',async()=>{
  let mode;let calls=0;
