@@ -539,6 +539,14 @@ summary span {
   display:grid;
   gap:7px
 }
+.dimension-list small {
+  font-size:11px;
+  opacity:.7
+}
+.recommend-copy .between {
+  border-left:2px solid var(--ink);
+  padding-left:10px
+}
 .disclaimer {
   font-size:12px;
   max-width:800px
