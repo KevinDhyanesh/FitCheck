@@ -54,22 +54,22 @@ export async function safeGet(raw, { accept = 'text/html', type = /text\/html/i,
   throw new Error('Too many redirects. Use the final product link.');
 }
 // Shopify stores expose the product, including its description tables, as JSON.
-async function shopifyProduct(url, html) {
+async function shopifyProduct(url, html, hints) {
   if (!/cdn\.shopify\.com|Shopify\.theme|shopify-section/i.test(html)) return null;
   const u = new URL(url); const m = u.pathname.match(/^(.*\/products\/[^/?#]+)/);
   if (!m) return null;
   try {
     const { body } = await safeGet(`${u.origin}${m[1]}.json`, { accept: 'application/json', type: /json/i });
     const product = JSON.parse(body.toString('utf8')).product;
-    return product?.body_html ? extractProduct(`<html>${product.body_html}</html>`, url) : null;
+    return product?.body_html ? extractProduct(`<html>${product.body_html}</html>`, url, hints) : null;
   } catch { return null; }
 }
 async function productPage(raw, hints = {}) {
   const page = await safeGet(raw);
   const html = page.body.toString('utf8');
-  const product = extractProduct(html, page.url);
+  const product = extractProduct(html, page.url, hints);
   if (!product.chart.length) {
-    const shopify = await shopifyProduct(page.url, html);
+    const shopify = await shopifyProduct(page.url, html, hints);
     if (shopify?.chart.length) product.chart = shopify.chart;
   }
   product.reader = 'table';
