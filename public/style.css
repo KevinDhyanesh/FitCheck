@@ -594,6 +594,29 @@ to {
 }
 
 }
+.basis-choice {
+  border:0;
+  margin:16px 0;
+  padding:0
+}
+.basis-choice legend {
+  font-weight:700;
+  font-size:13px;
+  margin-bottom:6px;
+  padding:0
+}
+.basis-choice .segmented {
+  flex-wrap:wrap
+}
+.basis-choice .segmented button {
+  flex:1 1 160px
+}
+.basis-choice.needs-choice .segmented button {
+  background:var(--acid)
+}
+.basis-switch button {
+  margin-top:8px
+}
 @media(max-width:1050px) {
   .workspace {
   grid-template-columns:1fr 1fr
