@@ -8,10 +8,24 @@ export function severity(field, distance, over) {
 }
 
 // Chart ranges describe bodies; garment values describe the finished clothing.
+// Room a finished garment has over the body (cm) for each fit, from close-fitting to oversized.
+export const PREFERENCES = ['close', 'regular', 'relaxed', 'oversized'];
+// Oversized starts at 20 cm so a brand's oversized cut in the shopper's usual size counts (about 24 cm is typical).
+const WIDTH_EASE = { close: [5, 10], regular: [10, 15], relaxed: [15, 25], oversized: [20, 30] };
+const EASE = {
+  tops: { chest: WIDTH_EASE, waist: WIDTH_EASE, hip: WIDTH_EASE, shoulder: { close: [0, 2], regular: [0, 3], relaxed: [1, 6], oversized: [4, 14] } },
+  // Trousers sit on the waist whatever the fit; looser cuts add room at the hips.
+  bottoms: { waist: { close: [0, 3], regular: [0, 3], relaxed: [0, 4], oversized: [0, 5] }, hip: { close: [2, 5], regular: [4, 8], relaxed: [6, 12], oversized: [10, 20] } }
+};
+export function garmentEase(field, category = 'tops', preference = 'regular') {
+  if (field === 'length' || field === 'inseam') return [-2, 2];
+  const table = EASE[category === 'bottoms' ? 'bottoms' : 'tops'][field] || WIDTH_EASE;
+  return table[PREFERENCES.includes(preference) ? preference : 'regular'];
+}
+
+// Chart ranges describe bodies; garment values describe the finished clothing.
 export function scoreSizes(profile, chart, { category = 'tops', basis = 'garment', preference = 'regular' } = {}) {
   const required = category === 'bottoms' ? ['waist', 'hip'] : ['chest', 'shoulder'];
-  const ease = { chest: [4, 10], waist: category === 'bottoms' ? [0, 3] : [2, 10], hip: [2, 8], shoulder: [0, 3], length: [-2, 2], inseam: [-2, 2] };
-  const shift = preference === 'relaxed' ? 4 : preference === 'close' ? -2 : 0;
   const numbers = value => String(value ?? '').match(/\d+(?:\.\d+)?/g)?.map(Number) || [];
   // Body charts often print one number per size ("Chest 86"): that size fits halfway to each neighbour.
   const column = Object.fromEntries(fields.map(f => [f, [...new Set(chart.map(r => numbers(r[f])).filter(v => v.length === 1).map(v => v[0]))].sort((a, b) => a - b)]));
@@ -31,8 +45,7 @@ export function scoreSizes(profile, chart, { category = 'tops', basis = 'garment
       let lo, hi;
       if (basis === 'body') [lo, hi] = raw.length > 1 ? [raw[0], raw[1]] : bodyWindow(field, raw[0]);
       else {
-        let [a, b] = ease[field];
-        if (['chest', 'waist', 'hip'].includes(field) && !(category === 'bottoms' && field === 'waist')) { a += shift; b += shift; }
+        const [a, b] = garmentEase(field, category, preference);
         lo = raw[0] - b; hi = raw[0] - a;
       }
       const distance = body < lo ? lo - body : body > hi ? body - hi : 0;
@@ -91,4 +104,11 @@ export function basisCheck(profile, chart, options = {}) {
 export function looksLikeBodyChart(chart) {
   const widths = chart.flatMap(r => ['chest', 'waist', 'hip'].map(f => r[f])).filter(v => v != null && v !== '');
   return widths.length > 0 && widths.filter(v => /\d\s*[-–]\s*\d/.test(String(v))).length >= widths.length / 2;
+}
+// No body has a chest (or waist) 15 cm bigger than the shopper's in every size of a chart: such a chart lists
+// the garment itself, whatever it was labelled. Returns 'garment' then, otherwise null.
+export function garmentByShape(profile, chart, category = 'tops') {
+  const field = category === 'bottoms' ? 'waist' : 'chest', body = Number(profile[field]);
+  const lows = chart.map(r => Number(String(r[field] ?? '').match(/\d+(?:\.\d+)?/)?.[0])).filter(v => v > 0);
+  return body > 0 && lows.length >= 2 && lows.every(v => v >= body + 15) ? 'garment' : null;
 }

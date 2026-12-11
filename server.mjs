@@ -165,7 +165,7 @@ export async function handleRequest(req, res) {
         } finally { outbound--; }
       }
       if (req.url === '/api/parse') return json(200, { chart: parseChart(body.text || '', body.unit) });
-      if (!Array.isArray(body.chart) || body.chart.length > 30 || !body.profile || !['tops','bottoms'].includes(body.category) || !['garment','body'].includes(body.basis) || !['close','regular','relaxed'].includes(body.preference)) return json(400, { error: 'Check your measurements and chart settings.' });
+      if (!Array.isArray(body.chart) || body.chart.length > 30 || !body.profile || !['tops','bottoms'].includes(body.category) || !['garment','body'].includes(body.basis) || !['close','regular','relaxed','oversized'].includes(body.preference)) return json(400, { error: 'Check your measurements and chart settings.' });
       return json(200, { results: scoreSizes(body.profile, body.chart, body) });
     }
     if (req.method !== 'GET') return json(405, { error: 'Method not allowed' });
