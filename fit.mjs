@@ -1,4 +1,11 @@
 export const fields = ['chest', 'waist', 'hip', 'shoulder', 'length', 'inseam'];
+export const fitLabel = score => score >= 90 ? 'Excellent fit' : score >= 75 ? 'Good fit' : score >= 55 ? 'Fair fit' : score >= 30 ? 'Poor fit' : 'Not a good fit';
+// How far off a measurement is, in words: Too small → Snug → In range → Roomy → Too big (lengths: too short → too long).
+export function severity(field, distance, over) {
+  if (distance === 0) return 'In range';
+  if (['length', 'inseam'].includes(field)) return over ? (distance <= 3 ? 'A little short' : 'Too short') : (distance <= 3 ? 'A little long' : 'Too long');
+  return over ? (distance <= 3 ? 'Snug' : 'Too small') : (distance <= 6 ? 'Roomy' : 'Too big');
+}
 
 // Chart ranges describe bodies; garment values describe the finished clothing.
 export function scoreSizes(profile, chart, { category = 'tops', basis = 'garment', preference = 'regular' } = {}) {
@@ -29,17 +36,24 @@ export function scoreSizes(profile, chart, { category = 'tops', basis = 'garment
         lo = raw[0] - b; hi = raw[0] - a;
       }
       const distance = body < lo ? lo - body : body > hi ? body - hi : 0;
-      const penalty = distance * (body > hi ? 11 : 6);
-      details.push({ field, body, chart: String(row[field]), score: Math.max(0, Math.round(100 - penalty)), note: distance === 0 ? 'Within target range' : body > hi ? (['length','inseam'].includes(field) ? 'May be too short' : 'May feel tight') : (['length','inseam'].includes(field) ? 'May be too long' : 'May feel loose') });
+      const over = body > hi; // the shopper is bigger than the size (or wants it longer)
+      // Smooth drop-off: a near miss loses a little, a size far off loses almost everything, and the order stays meaningful.
+      const score = Math.round(100 * Math.exp(-distance / (over ? 6 : 14)));
+      details.push({ field, body, chart: String(row[field]), score, distance: +distance.toFixed(1), fit: distance === 0 ? 'ok' : over ? 'tight' : 'loose', note: severity(field, distance, over) });
     }
     if (!details.length) return { size: row.size, score: null, label: 'Not enough data', details, confidence: 'Low' };
     const primary = details.filter(d => required.includes(d.field));
-    const average = details.reduce((sum, d) => sum + d.score, 0) / details.length;
+    // The measurements that decide whether it goes on count double.
+    const weight = d => required.includes(d.field) ? 2 : 1;
+    const average = details.reduce((sum, d) => sum + d.score * weight(d), 0) / details.reduce((sum, d) => sum + weight(d), 0);
     const weakest = Math.min(...(primary.length ? primary : details).map(d => d.score));
     const score = Math.round(Math.min(average, weakest + 12));
-    const complete = required.every(f => details.some(d => d.field === f));
-    return { size: row.size, score, label: score >= 90 ? 'Excellent fit' : score >= 75 ? 'Good fit' : score >= 55 ? 'Fair fit' : score >= 30 ? 'Poor fit' : 'Not a good fit', details, confidence: complete && details.length >= 3 ? 'Moderate' : 'Low' };
-  }).sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
+    // Confidence follows what was compared: the main width plus one more measurement is a full read for a top or bottom.
+    const main = details.some(d => d.field === (category === 'bottoms' ? 'waist' : 'chest'));
+    const confidence = main && details.length >= 2 ? 'High' : main ? 'Moderate' : 'Low';
+    return { size: row.size, score, label: fitLabel(score), details, confidence, gap: (primary.length ? primary : details).reduce((sum, d) => sum + d.distance, 0) };
+  // Equal scores far from the shopper still rank by how far off they are.
+  }).sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || (a.gap ?? 0) - (b.gap ?? 0));
 }
 
 // When the two best sizes score almost the same, the shopper is between sizes.
@@ -56,11 +70,25 @@ export function cutNote(results, category = 'tops') {
   const field = category === 'bottoms' ? 'waist' : 'chest';
   const widths = results.filter(r => r.score !== null).map(r => r.details.find(d => d.field === field));
   if (widths.length < 2 || widths.some(d => !d)) return null;
-  if (widths.every(d => d.note === 'May feel loose')) return 'oversized';
-  if (widths.every(d => d.note === 'May feel tight')) return 'undersized';
+  if (widths.every(d => d.fit === 'loose')) return 'oversized';
+  if (widths.every(d => d.fit === 'tight')) return 'undersized';
   return null;
 }
 // Measurements the chart lists but the shopper has not entered yet.
 export function missingMeasurements(profile, chart) {
   return fields.filter(f => !(Number(profile[f]) > 0) && chart.some(r => r[f] != null && r[f] !== ''));
+}
+// A chart read with the wrong basis (body sizes taken as garment sizes, or the reverse) still produces scores,
+// just confidently wrong ones. If the other reading fits clearly better, offer to switch.
+export function basisCheck(profile, chart, options = {}) {
+  const basis = options.basis === 'body' ? 'body' : 'garment', other = basis === 'body' ? 'garment' : 'body';
+  const best = b => scoreSizes(profile, chart, { ...options, basis: b }).find(r => r.score !== null);
+  const now = best(basis), alt = best(other);
+  if (!now || !alt || now.score >= 70 || alt.score < 75 || alt.score - now.score < 15) return null;
+  return { basis: other, size: alt.size, score: alt.score };
+}
+// Width ranges such as "86-91" are how body ("to fit") charts are printed; finished-garment charts give one number.
+export function looksLikeBodyChart(chart) {
+  const widths = chart.flatMap(r => ['chest', 'waist', 'hip'].map(f => r[f])).filter(v => v != null && v !== '');
+  return widths.length > 0 && widths.filter(v => /\d\s*[-–]\s*\d/.test(String(v))).length >= widths.length / 2;
 }

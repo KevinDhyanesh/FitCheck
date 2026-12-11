@@ -37,8 +37,9 @@ export function scaleFor(width, height) {
   if (longest > 2600) return 2600 / longest;
   return 1;
 }
+export const UNREADABLE_IMAGE = 'This file is not a picture Fitcheck can open. Take a PNG or JPG screenshot of the size chart and try again.';
 export async function imageData(source) {
-  const bitmap = await createImageBitmap(source);
+  const bitmap = await createImageBitmap(source).catch(() => { throw new Error(UNREADABLE_IMAGE); });
   try {
     const scale = scaleFor(bitmap.width, bitmap.height);
     const canvas = document.createElement('canvas');
