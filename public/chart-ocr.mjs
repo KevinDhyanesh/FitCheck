@@ -242,7 +242,8 @@ export function chartContext(text) {
   const bottoms = /\b(bottoms?|pants?|jeans?|trousers?|shorts?)\b/i.test(text);
   return {
     unit: cm === inches ? null : cm ? 'cm' : 'in',
-    basis: /\bbody\s+(?:size|measurements?)|\bto\s+fit\b/i.test(text) ? 'body' : 'garment',
+    // null when the chart does not say: the shopper is asked instead of guessing.
+    basis: /\bbody\s*(?:size|measure)|\bto\s*fit\b|\bfits?\s+(?:chest|bust|waist)/i.test(text) ? 'body' : /\bgarment\b|\bproduct\s*measure|\blaid\s*flat\b|\bflat\b|\bpit[ -]?to[ -]?pit\b|\bhalf[ -](?:chest|waist|hip)\b|\bwidth\b/i.test(text) ? 'garment' : null,
     flat: /\bflat\b|\bpit[ -]to[ -]pit\b|\bhalf[ -](?:chest|waist|hip)\b|\bwidth\b/i.test(text),
     gender: women === men ? null : women ? 'women' : 'men',
     category: tops === bottoms ? null : tops ? 'tops' : 'bottoms'

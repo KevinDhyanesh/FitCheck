@@ -149,8 +149,14 @@ function charts(source, hints) {
     const before = clean(source.slice(Math.max(0, m.index - 800), m.index).replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ')).slice(-300);
     const table = clean(m[0]);
     const chart = parseChart(m[0], tableUnit(table, before));
-    return { chart, score: chartScore(chart, `${before} ${table}`, hints) };
+    return { chart, score: chartScore(chart, `${before} ${table}`, hints), basis: chartBasis(`${before} ${table}`) };
   });
+}
+// What the chart measures, only when its own words say so: "to fit" / "body measurements" or "garment" / "laid flat".
+export function chartBasis(text) {
+  if (/\bbody\s*(?:size|measure)|\bto\s*fit\b|\bfits?\s+(?:chest|bust|waist)/i.test(text)) return 'body';
+  if (/\bgarment\b|\bproduct\s*measure|\blaid\s*flat\b|\bflat\b|\bpit[ -]?to[ -]?pit\b|\bhalf[ -](?:chest|waist|hip)\b|\bwidth\b/i.test(text)) return 'garment';
+  return null;
 }
 // Pages may hold size charts as pictures only; keep likely candidates for the image reader.
 function chartImages(html, base) {
@@ -200,6 +206,7 @@ export function extractProduct(html, url, hints = {}) {
     sizes: details.sizes || [],
     material: details.material,
     chart: found[0]?.chart || [],
+    basis: found[0]?.chart.length ? found[0].basis : null,
     chartImages: chartImages(`${html} ${unescapeEmbeddedHtml(html)}`, url),
     url, source: 'Product page', needsReview: true
   };

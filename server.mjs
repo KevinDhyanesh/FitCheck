@@ -85,14 +85,14 @@ export async function productPage(raw, hints = {}, get = safeGet) {
   const product = extractProduct(html, page.url, hints);
   if (!product.chart.length) {
     const shopify = await shopifyProduct(page.url, html, hints, get);
-    if (shopify?.chart.length) product.chart = shopify.chart;
+    if (shopify?.chart.length) { product.chart = shopify.chart; product.basis = shopify.basis ?? null; }
   }
   // Many stores keep the size chart on a separate "size guide" page linked from the product.
   for (const link of product.chart.length ? [] : sizeGuideLinks(html, page.url)) {
     try {
       const guide = await get(link);
       const found = extractProduct(guide.body.toString('utf8'), guide.url, hints);
-      if (found.chart.length) { product.chart = found.chart; product.chartSource = guide.url; break; }
+      if (found.chart.length) { product.chart = found.chart; product.basis = found.basis; product.chartSource = guide.url; break; }
       for (const src of found.chartImages) if (!product.chartImages.includes(src)) product.chartImages.push(src);
     } catch {}
   }
