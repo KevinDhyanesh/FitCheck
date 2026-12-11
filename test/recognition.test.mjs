@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseChart, extractProduct, pageText } from '../extract.mjs';
-import { readChartImage, toChart, guessUnit } from '../vision.mjs';
+import { parseChart, extractProduct, sizeGuideLinks } from '../extract.mjs';
 
 test('dual-unit tables keep the centimetre columns instead of discarding the chart', () => {
   const p = extractProduct('<table><tr><th>Size</th><th>Chest (in)</th><th>Chest (cm)</th><th>Waist (in)</th><th>Waist (cm)</th></tr><tr><td>M</td><td>38-40</td><td>97-102</td><td>32</td><td>81</td></tr></table>', 'https://example.com/p');
@@ -30,45 +29,10 @@ test('product details come from structured data and embedded description tables'
   assert.deepEqual(p.chart, [{ size: 'S', chest: '100' }]);
   assert.deepEqual(p.chartImages, ['https://shop.example.com/files/size-chart.png']);
 });
-test('page text drops scripts and keeps size passages', () => {
-  const t = pageText('<script>secret()</script><p>Size guide</p><p>Chest 100</p>');
-  assert.doesNotMatch(t, /secret/); assert.match(t, /Chest 100/);
+test('size-guide links on the same store are followed, other sites are not', () => {
+  const html = `<a href="/pages/size-guide">Size guide</a><a href="https://other.example/size-chart">Size chart</a><a href="/pages/sizing#top">Sizing</a><a href="/cart">Cart</a>`;
+  assert.deepEqual(sizeGuideLinks(html, 'https://www.shop.example/products/tee'), ['https://www.shop.example/pages/size-guide', 'https://www.shop.example/pages/sizing']);
 });
-
-const row = (size, o = {}) => ({ size, chest: '', waist: '', hip: '', shoulder: '', length: '', inseam: '', ...o });
-test('model output is converted with the tested parser, including inches and flat widths', () => {
-  const r = toChart({ found: true, unit: 'in', basis: 'garment', flat: true, gender: 'men', category: 'tops', notes: '', rows: [row('M', { chest: '21', length: '29' })] });
-  assert.deepEqual(r.chart, [{ size: 'M', chest: '106.7', length: '73.7' }]);
-  assert.equal(r.unit, 'in');
-});
-test('an unstated unit is guessed from the values but left for the shopper to confirm', () => {
-  assert.equal(guessUnit([row('M', { chest: '38-40' })]), 'in');
-  assert.equal(guessUnit([row('M', { chest: '97-102' })]), 'cm');
-  const r = toChart({ found: true, unit: 'unknown', basis: 'body', flat: false, gender: 'women', category: 'tops', notes: '', rows: [row('S', { chest: '34' })] });
-  assert.equal(r.unit, null); assert.equal(r.unitGuess, 'in'); assert.match(r.text, /Size\tChest/);
-});
-test('the image reader sends the photo with a JSON schema and reads the structured answer', async () => {
-  let sent;
-  const client = { beta: { messages: { create: async params => { sent = params; return { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ found: true, unit: 'cm', basis: 'body', flat: false, gender: 'women', category: 'bottoms', notes: '', rows: [row('S', { waist: '66-70', hip: '90-94' }), row('M', { waist: '71-75', hip: '95-99' })] }) }] }; } } } };
-  const r = await readChartImage({ data: 'AAAA', mediaType: 'image/png' }, { gender: 'women', category: 'bottoms' }, client);
-  assert.equal(sent.output_config.format.type, 'json_schema');
-  assert.equal(sent.messages[0].content[0].type, 'image');
-  assert.deepEqual(r.chart, [{ size: 'S', waist: '66-70', hip: '90-94' }, { size: 'M', waist: '71-75', hip: '95-99' }]);
-  assert.equal(r.basis, 'body');
-});
-test('a refusal is reported instead of producing an empty chart', async () => {
-  const client = { beta: { messages: { create: async () => ({ stop_reason: 'refusal', content: [] }) } } };
-  await assert.rejects(readChartImage({ data: 'AAAA', mediaType: 'image/png' }, {}, client), /declined/);
-});
-
-import * as context from '../public/photo-table.mjs';
-const word = (text, x, y) => ({ text, bbox: { x0: x, y0: y, x1: x + 70, y1: y + 50 } });
-test('OCR fallback keeps range cells and numeric sizes', () => {
-  const words = [word('SIZE', 0, 0), word('WAIST', 500, 0), word('HIP', 900, 0)];
-  [['28', '71', '-', '74', '94'], ['30', '76', '-', '79', '99']].forEach(([s, a, d, b, h], i) => words.push(word(s, 0, 100 + i * 100), word(a, 440, 100 + i * 100), word(d, 500, 100 + i * 100), word(b, 560, 100 + i * 100), word(h, 900, 100 + i * 100)));
-  assert.deepEqual(parseChart(context.photoTableFromWords(words)), [{ size: '28', waist: '71-74', hip: '94' }, { size: '30', waist: '76-79', hip: '99' }]);
-});
-test('OCR fallback accepts unisex charts and pages that mention other categories', () => {
-  assert.doesNotThrow(() => context.detectPhotoChart('Unisex size chart for men and women. Tops tees pants', 'women', 'tops'));
-  assert.throws(() => context.detectPhotoChart("Men's shirts size chart", 'women', 'tops'), /gender/);
+test('a pasted chart with a blank size header keeps every column in place', () => {
+  assert.deepEqual(parseChart('\tBust\tWaist\nUK 8\t82\t64\nUK 10\t87\t69'), [{ size: 'UK 8', chest: '82', waist: '64' }, { size: 'UK 10', chest: '87', waist: '69' }]);
 });

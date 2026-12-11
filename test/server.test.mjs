@@ -31,13 +31,12 @@ test('rejects non-HTTPS product links', async () => {
   const r=await request('/api/import',{url:'http://example.com/product'});
   assert.equal(r.status,400); assert.match(r.payload,/HTTPS/);
 });
-test('health reports whether the AI chart reader is configured', async () => {
-  const r=await request('/api/health'); assert.equal(typeof JSON.parse(r.payload).vision,'boolean');
+test('the on-device chart reader and its models are served locally', async () => {
+  for (const path of ['/ocr-engine.mjs','/chart-ocr.mjs','/vendor/esearch-ocr.js','/vendor/ort/ort.wasm.min.mjs','/models/ocr-keys.txt']) assert.equal((await request(path)).status, 200, path);
 });
-test('the AI chart reader explains how to enable it when no key is set', async () => {
-  const saved=process.env.ANTHROPIC_API_KEY, token=process.env.ANTHROPIC_AUTH_TOKEN; delete process.env.ANTHROPIC_API_KEY; delete process.env.ANTHROPIC_AUTH_TOKEN;
-  try { const r=await request('/api/read-chart',{image:'data:image/png;base64,AAAA'}); assert.equal(r.status,503); assert.match(r.payload,/ANTHROPIC_API_KEY/); }
-  finally { if (saved!==undefined) process.env.ANTHROPIC_API_KEY=saved; if (token!==undefined) process.env.ANTHROPIC_AUTH_TOKEN=token; }
+test('size-chart pictures can only be fetched from public HTTPS addresses', async () => {
+  const r=await request('/api/chart-image',{url:'https://127.0.0.1/chart.png'});
+  assert.equal(r.status,400); assert.match(r.payload,/cannot be imported/);
 });
 test('requests for another host name are refused (DNS rebinding)', async () => {
   const r=await request('/api/health',undefined,{host:'evil.example:3000'});
@@ -51,5 +50,26 @@ test('unreadable request bodies get a friendly error', async () => {
   assert.equal(status,400); assert.match(payload,/not readable/);
 });
 test('the photo reader module is served to the browser', async () => {
-  const r=await request('/photo-table.mjs'); assert.equal(r.status,200); assert.match(r.payload,/export function photoTableFromWords/);
+  const r=await request('/photo-table.mjs'); assert.equal(r.status,200); assert.match(r.payload,/export function validPhotoRows/);
+});
+test('a product without a chart follows its size-guide page and collects chart pictures', async () => {
+  const { productPage } = await import('../server.mjs');
+  const pages = {
+    'https://shop.example/products/tee': '<title>Tee</title><a href="/pages/size-guide">Size guide</a>',
+    'https://shop.example/pages/size-guide': '<img src="/files/tee-size-chart.png" alt="Size chart">'
+  };
+  const get = async url => { if (!pages[url]) throw new Error('missing ' + url); return { url, body: Buffer.from(pages[url]) }; };
+  const p = await productPage('https://shop.example/products/tee', {}, get);
+  assert.deepEqual(p.chart, []);
+  assert.deepEqual(p.chartImages, ['https://shop.example/files/tee-size-chart.png']);
+});
+test('a size table on the size-guide page is used directly', async () => {
+  const { productPage } = await import('../server.mjs');
+  const pages = {
+    'https://shop.example/products/tee': '<a href="https://shop.example/pages/sizing">Sizing</a>',
+    'https://shop.example/pages/sizing': '<table><tr><th>Size</th><th>Chest (cm)</th></tr><tr><td>S</td><td>100</td></tr><tr><td>M</td><td>106</td></tr></table>'
+  };
+  const p = await productPage('https://shop.example/products/tee', {}, async url => ({ url, body: Buffer.from(pages[url]) }));
+  assert.deepEqual(p.chart, [{ size: 'S', chest: '100' }, { size: 'M', chest: '106' }]);
+  assert.equal(p.chartSource, 'https://shop.example/pages/sizing');
 });

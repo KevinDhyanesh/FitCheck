@@ -1,29 +1,18 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {parseChart} from '../extract.mjs';
-import {scoreSizes} from '../fit.mjs';
-import * as context from '../public/photo-table.mjs';
-// The cell re-reader crops with a canvas; a stub is enough because the worker is faked.
-globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},drawImage(){}})})};
-const word=(text,x,y)=>({text,bbox:{x0:x,y0:y,x1:x+70,y1:y+50}});
-test('numeric cell rereading recovers letters and falls back without replacing correct decimals',async()=>{
- let mode;let calls=0;
- const worker={setParameters:async p=>{mode=p.tessedit_pageseg_mode??mode;},recognize:async()=>{calls++;return {data:{text:mode==='13'?'':'31'}};}};
- const words=[word('SIZE',0,0),word('LENGTH',500,0),word('il',500,100),word('31.5',500,200)];
- const result=await context.rereadNumericCells(worker,{},words);
- assert.equal(result[2].text,'31');assert.equal(result[3].text,'31.5');assert.equal(calls,2);
+import {validPhotoRows, filterMismatch, guessUnit} from '../public/photo-table.mjs';
+
+test('rows with unreadable sizes or values are dropped, real ones kept', () => {
+  assert.deepEqual(validPhotoRows([{size:'M',chest:'100'},{size:'1l',chest:'90'},{size:'L',chest:'0'},{size:'M',chest:'104'},{size:'UK 10',chest:'87'}]),
+    [{size:'M',chest:'100'},{size:'UK 10',chest:'87'}]);
 });
-test('recovered photo positions retain every size and convert inches before scoring',()=>{
- const words=[word('SIZE',0,0),word('CHEST',500,0),word('LENGTH',800,0),word('SLEEVE',1100,0)];
- const sizes=['S','M','L','XL','XXL'];
- const chest=[45,47,50,52,54],length=[29,30,30.5,31,31.5];
- sizes.forEach((size,i)=>words.push(word(size,0,100+i*100),word(String(chest[i]),500,100+i*100),word(String(length[i]),800,100+i*100),word('9',1100,100+i*100)));
- const chart=parseChart(context.photoTableFromWords(words),'in');
- assert.deepEqual(chart.map(r=>r.size),sizes);
- assert.deepEqual(chart.map(r=>r.chest),['114.3','119.4','127','132.1','137.2']);
- assert.equal(context.completePhotoSizes(chart,new Set(sizes)),true);
- const results=scoreSizes({chest:98},chart);assert.equal(results[0].size,'S');assert.equal(results[0].score,62);
+test('only a clear gender or clothing mismatch is refused', () => {
+  assert.equal(filterMismatch({gender:null,category:null},'men','tops'), null);
+  assert.match(filterMismatch({gender:'women'},'men','tops'), /women's chart/);
+  assert.match(filterMismatch({category:'bottoms'},'men','tops'), /bottoms/);
 });
-test('missing observed sizes cannot silently produce a recommendation',()=>{
- assert.equal(context.completePhotoSizes([{size:'L'},{size:'XXL'}],new Set(['S','M','L','XL','XXL'])),false);
+test('an unstated unit is guessed from chest, waist and hip values', () => {
+  assert.equal(guessUnit([{size:'M',chest:'38-40'}]), 'in');
+  assert.equal(guessUnit([{size:'M',chest:'97-102'}]), 'cm');
+  assert.equal(guessUnit([{size:'M',length:'70'}]), null);
 });
