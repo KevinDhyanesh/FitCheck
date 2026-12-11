@@ -1,0 +1,17 @@
+# Render Blueprint: one free Node web service running Fitcheck's server as is.
+# Render sets RENDER_EXTERNAL_HOSTNAME (the .onrender.com address), which the server allows automatically.
+# For a custom domain, add it under PUBLIC_HOSTS (comma-separated) in the Render dashboard.
+services:
+  - type: web
+    name: fitcheck
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: node server.mjs
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: PUBLIC_HOSTS
+        sync: false
