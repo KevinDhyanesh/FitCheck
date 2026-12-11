@@ -60,7 +60,7 @@ test('hosted with PUBLIC_HOSTS, the public domain is served with HSTS and other 
 });
 
 test('the self-hosted interface fonts are served as woff2', async () => {
-  for (const font of ['/fonts/bricolage-grotesque.woff2', '/fonts/atkinson-hyperlegible-next.woff2']) {
+  for (const font of ['/fonts/archivo.woff2', '/fonts/permanent-marker.woff2', '/fonts/rubik-wet-paint.woff2']) {
     const r = await request(font);
     assert.equal(r.status, 200, font);
     assert.equal(r.headers['Content-Type'], 'font/woff2');

@@ -1,0 +1,5 @@
+Interface fonts, self-hosted:
+- Archivo (OFL-1.1), Omnibus-Type
+- Rubik Wet Paint (OFL-1.1), Hubert & Fischer
+- Permanent Marker (Apache-2.0), Font Diner
+Files from the Fontsource npm packages.

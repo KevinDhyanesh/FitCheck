@@ -176,16 +176,17 @@ $('#calculate').addEventListener('click', async () => {
     const betweenText = between ? `You’re between ${escape(between.smaller)} and ${escape(between.larger)}. ${fit === 'relaxed' ? `For the relaxed fit you prefer, go with ${escape(between.larger)}.` : fit === 'close' ? `For the close fit you prefer, go with ${escape(between.smaller)}.` : fit === 'oversized' ? `Both give an oversized look: ${escape(between.smaller)} as the brand intends it, ${escape(between.larger)} for even more room.` : `Choose ${escape(between.larger)} for more room or ${escape(between.smaller)} for a closer fit.`}` : '';
     const cutText = cut ? (cut === 'oversized' ? `Every size in this chart is cut roomier than your ${category === 'bottoms' ? 'waist' : 'chest'} needs, so it is probably an oversized style. ${escape(best.size)} is the closest; pick it if you like a loose fit.` : `Every size in this chart is cut smaller than your ${category === 'bottoms' ? 'waist' : 'chest'} needs. ${escape(best.size)} is the closest, but it may feel tight.`) : '';
     $('#results').innerHTML = `<div class="recommend verdict-${verdict}">
-      <div class="score-hero">
-        <p class="score-kicker">Your fit score</p>
+      <div class="spray">
+        <p class="result-kicker">${recommended ? 'Your closest match' : fair ? 'Closest match' : 'No good match'}</p>
+        <h3 class="size-tag"><span class="size-word">Size</span> <span class="size-big">${escape(best.size)}</span></h3>
+      </div>
+      <div class="score-sticker">
+        <p class="score-kicker">Fit score</p>
         <p class="sr-only">${best.score} out of 100, ${escape(best.label)}</p>
         <div class="score-value" aria-hidden="true"><span class="score-num" data-score="${best.score}">${best.score}</span><span class="score-of">/100</span></div>
         <p class="score-rating">${escape(best.label)}</p>
-        <div class="meter" style="--score:${best.score}" aria-hidden="true"><span class="meter-fill"></span><span class="meter-zone" style="left:55%"><span>Fair</span></span><span class="meter-zone" style="left:75%"><span>Good</span></span></div>
       </div>
       <div class="recommend-copy">
-        <p class="result-kicker">${recommended ? 'Your closest match' : fair ? 'Closest match' : 'No good match'}</p>
-        <h3>Size ${escape(best.size)}</h3>
         <p class="summary">${summary}</p>
         <p class="confidence">${confidence}</p>
         ${readingNotes.map(n => `<p class="between">${escape(n)}</p>`).join('')}${cutText ? `<p class="between">${cutText}</p>` : ''}${betweenText ? `<p class="between">${betweenText}</p>` : ''}${missing.length ? `<p class="help">Add your ${escape(missing.map(f => names[f].toLowerCase()).join(', '))} to sharpen this estimate.</p>` : ''}

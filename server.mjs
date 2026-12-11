@@ -169,7 +169,7 @@ export async function handleRequest(req, res) {
       return json(200, { results: scoreSizes(body.profile, body.chart, body) });
     }
     if (req.method !== 'GET') return json(405, { error: 'Method not allowed' });
-    const files = { '/api-client.mjs': ['api-client.mjs','text/javascript'], '/photo-table.mjs': ['photo-table.mjs','text/javascript'], '/chart-ocr.mjs': ['chart-ocr.mjs','text/javascript'], '/ocr-engine.mjs': ['ocr-engine.mjs','text/javascript'], '/fit.mjs': ['../fit.mjs','text/javascript'], '/extract.mjs': ['../extract.mjs','text/javascript'], '/brand-mark.svg': ['brand-mark.svg','image/svg+xml'], '/': ['index.html','text/html'], '/app.js': ['app.js','text/javascript'], '/style.css': ['style.css','text/css'], '/fonts/bricolage-grotesque.woff2': ['fonts/bricolage-grotesque.woff2','font/woff2'], '/fonts/atkinson-hyperlegible-next.woff2': ['fonts/atkinson-hyperlegible-next.woff2','font/woff2'] };
+    const files = { '/api-client.mjs': ['api-client.mjs','text/javascript'], '/photo-table.mjs': ['photo-table.mjs','text/javascript'], '/chart-ocr.mjs': ['chart-ocr.mjs','text/javascript'], '/ocr-engine.mjs': ['ocr-engine.mjs','text/javascript'], '/fit.mjs': ['../fit.mjs','text/javascript'], '/extract.mjs': ['../extract.mjs','text/javascript'], '/brand-mark.svg': ['brand-mark.svg','image/svg+xml'], '/': ['index.html','text/html'], '/app.js': ['app.js','text/javascript'], '/style.css': ['style.css','text/css'], '/fonts/archivo.woff2': ['fonts/archivo.woff2','font/woff2'], '/fonts/permanent-marker.woff2': ['fonts/permanent-marker.woff2','font/woff2'], '/fonts/rubik-wet-paint.woff2': ['fonts/rubik-wet-paint.woff2','font/woff2'] };
     const path = req.url?.split('?')[0];
     const asset = ASSETS[path];
     if (asset) {
