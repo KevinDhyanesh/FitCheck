@@ -757,3 +757,8 @@ body.page-hidden * {
 }
 
 .product-image{display:block;max-width:160px;max-height:200px;object-fit:cover;margin:8px 0;border:1px solid currentColor}
+@media(max-width:360px) {
+  .segmented button,.tabs button {
+    padding:9px 10px
+  }
+}

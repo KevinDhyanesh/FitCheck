@@ -1,9 +1,11 @@
 import { parseChart } from '/extract.mjs';
-import { scoreSizes, betweenSizes, missingMeasurements, cutNote, basisCheck, looksLikeBodyChart } from '/fit.mjs';
+import { scoreSizes, betweenSizes, missingMeasurements, cutNote, basisCheck, looksLikeBodyChart, garmentByShape } from '/fit.mjs';
 import { requestApi } from '/api-client.mjs';
 import { validPhotoRows, filterMismatch, guessUnit } from '/photo-table.mjs';
 import { readChartImage, UNREADABLE_IMAGE } from '/ocr-engine.mjs';
 const $ = s => document.querySelector(s);
+// Chart columns are the garment's own measurements, not the shopper's inputs.
+const chartNames = { chest: 'Chest', waist: 'Waist', hip: 'Hips', shoulder: 'Shoulders', length: 'Length', inseam: 'Inseam' };
 const names = { height: 'Height', chest: 'Chest', waist: 'Waist', hip: 'Hips', shoulder: 'Shoulders', length: 'Desired top length', inseam: 'Desired inseam' };
 let unit = 'cm', category = 'tops', chart = [], product = null;
 let referenceCategory = null;
@@ -12,9 +14,10 @@ let analyzedGender = null;
 let analyzedCategory = null;
 // Body ("to fit") and garment charts give different answers for the same numbers, so the shopper confirms which one this is.
 let basisConfirmed = false;
+let basisStated = false; // the chart's own words said what it measures
 const basisHelp = 'Body: the body each size is made to fit (often “to fit”, or ranges like 86–91). Garment: the clothing itself, laid flat or measured all round.';
-function setBasis(value, { confirmed = true, reason = '' } = {}) {
-  basisConfirmed = confirmed && !!value;
+function setBasis(value, { confirmed = true, reason = '', stated = false } = {}) {
+  basisConfirmed = confirmed && !!value; basisStated = stated;
   if (value) $('#basis').value = value;
   document.querySelectorAll('[data-basis]').forEach(button => {
     const on = basisConfirmed && button.dataset.basis === $('#basis').value;
@@ -23,9 +26,13 @@ function setBasis(value, { confirmed = true, reason = '' } = {}) {
   $('#basis-choice').classList.toggle('needs-choice', !basisConfirmed);
   $('#basis-help').textContent = basisConfirmed ? `${reason || 'Change this if the chart says otherwise.'} ${basisHelp}` : `Pick one: it changes which size fits.${reason ? ' ' + reason : ''} ${basisHelp}`;
 }
+// No body chart starts its smallest size at a 115 cm chest or waist: that is a garment, whatever the chart's words say.
+const smallestWidth = rows => Math.min(...rows.map(r => Number(String(r[category === 'bottoms' ? 'waist' : 'chest'] ?? '').match(/\d+(?:\.\d+)?/)?.[0])).filter(v => v > 0));
 // A chart's own words decide when they can; otherwise suggest from its shape and ask.
 function basisFromChart(cue, rows) {
-  if (cue) setBasis(cue, { reason: cue === 'body' ? 'The chart says it lists body sizes.' : 'The chart says it measures the garment.' });
+  const shape = cue ? null : garmentByShape(readProfile(), rows, category);
+  if (shape) setBasis(shape, { reason: 'Every size is at least 15 cm bigger than your body, so these are garment measurements.' });
+  else if (cue) setBasis(cue, { stated: true, reason: cue === 'body' ? 'The chart says it lists body sizes.' : 'The chart says it measures the garment.' });
   else if (looksLikeBodyChart(rows)) setBasis(null, { confirmed: false, reason: 'Its sizes are ranges, which usually means body measurements.' });
   else setBasis(null, { confirmed: false });
 }
@@ -50,7 +57,7 @@ function store() {
   try { localStorage.setItem('fitcheck-profile', JSON.stringify({ profile: readProfile(), preference: preference() })); $('#save-note').textContent = '✓ Measurements saved on this browser.'; }
   catch { $('#save-note').textContent = 'Storage unavailable. You can still check your fit.'; }
 }
-try { const saved = JSON.parse(localStorage.getItem('fitcheck-profile')); if (saved?.profile) { for (const key of Object.keys(names)) $(`#${key}`).value = saved.profile[key] || ''; const radio = $(`input[name=preference][value="${['close','regular','relaxed'].includes(saved.preference) ? saved.preference : 'regular'}"]`); radio.checked = true; } } catch {}
+try { const saved = JSON.parse(localStorage.getItem('fitcheck-profile')); if (saved?.profile) { for (const key of Object.keys(names)) $(`#${key}`).value = saved.profile[key] || ''; const radio = $(`input[name=preference][value="${['close','regular','relaxed','oversized'].includes(saved.preference) ? saved.preference : 'regular'}"]`); radio.checked = true; } } catch {}
 $('#profile-form').addEventListener('submit', e => { e.preventDefault(); store(); });
 $('#profile-form').addEventListener('input', invalidate);
 $('#clear').addEventListener('click', () => { try { localStorage.removeItem('fitcheck-profile'); localStorage.removeItem('fitcheck-settings'); } catch {} $('#profile-form').reset(); $('#save-note').textContent = 'Your saved measurements have been cleared.'; invalidate(); });
@@ -74,7 +81,7 @@ $('#gender-filter').addEventListener('click', e => {
 });
 function preview() {
   const keys = ['size','chest','shoulder','waist','hip','length','inseam'].filter(k => chart.some(r => r[k] != null));
-  $('#chart-preview').innerHTML = chart.length ? `<div class="table-scroll"><table><caption class="sr-only">Size chart in centimetres</caption><thead><tr>${keys.map(k => `<th>${escape(k === 'size' ? k : names[k])}${k === 'size' ? '' : ' (cm)'}</th>`).join('')}</tr></thead><tbody>${chart.map(r => `<tr>${keys.map(k => `<td>${escape(r[k] ?? '—')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '';
+  $('#chart-preview').innerHTML = chart.length ? `<div class="table-scroll"><table><caption class="sr-only">Size chart in centimetres</caption><thead><tr>${keys.map(k => `<th>${escape(k === 'size' ? 'Size' : chartNames[k])}${k === 'size' ? '' : ' (cm)'}</th>`).join('')}</tr></thead><tbody>${chart.map(r => `<tr>${keys.map(k => `<td>${escape(r[k] ?? '—')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '';
   $('#calculate').hidden = !chart.length; $('#basis-choice').hidden = !chart.length; $('#empty').hidden = !!chart.length; invalidate();
 }
 function showProduct() {
@@ -139,6 +146,11 @@ $('#reference-range').addEventListener('change', () => { if (referenceCategory) 
 $('#calculate').addEventListener('click', async () => {
   const profile = readProfile();
   if (!$('#profile-form').reportValidity()) return;
+  // Sizes far bigger than any body are the garment's own measurements: switch rather than fail every size.
+  let switched = false;
+  if ($('#basis').value === 'body' || !basisConfirmed) {
+    if (!referenceCategory && garmentByShape(profile, chart, category) && (!basisStated || smallestWidth(chart) >= 115)) { setBasis('garment', { reason: 'Switched: every size is at least 15 cm bigger than your body, so these are garment measurements.' }); switched = true; }
+  }
   if (!basisConfirmed) { notice('Choose what this chart measures: body measurements or the garment itself.'); $('#basis-choice').scrollIntoView({block:'center'}); $('#basis-choice button').focus(); return; }
   if (!(category === 'tops' ? profile.chest : profile.waist)) { notice(`Add your ${category === 'tops' ? 'chest' : 'waist'} measurement first.`); $(`#${category === 'tops' ? 'chest' : 'waist'}`).focus(); return; }
   $('#calculate').disabled = true;
@@ -154,12 +166,21 @@ $('#calculate').addEventListener('click', async () => {
     const summary = recommended ? 'Best match among the sizes in this chart.'
       : fair ? `Size ${escape(best.size)} is the closest. Expect it to be ${escape(where(worst))}.`
       : `No size in this chart fits well. ${escape(best.size)} is the closest, but it is ${escape(where(worst))}.`;
-    const confidence = referenceCategory ? 'Low confidence — general reference only' : switchTo ? 'Low confidence — check what the chart measures' : `${escape(best.confidence)} confidence`;
-    $('#results').innerHTML = `<div class="recommend"><div class="score-hero"><p class="eyebrow">YOUR FIT SCORE</p><div class="score-value">${best.score}<span>/100</span></div><p class="score-rating">${escape(best.label)}</p></div><div class="recommend-copy"><p class="eyebrow">${recommended ? 'YOUR CLOSEST MATCH' : fair ? 'CLOSEST MATCH' : 'NO GOOD MATCH'}</p><h3>Size ${escape(best.size)} <span style="font-size:13px;font-weight:500">${escape(best.label)}</span></h3><p>${summary}<br>${confidence}</p>${switchTo ? `<p class="between basis-switch">This looks like a ${switchTo.basis === 'body' ? 'body-size' : 'garment'} chart: read that way, ${escape(switchTo.size)} scores ${switchTo.score}/100. <button type="button" class="secondary" data-switch-basis="${switchTo.basis}">Switch to ${switchTo.basis === 'body' ? 'body measurements' : 'garment measurements'}</button></p>` : ''}${cut ? `<p class="between">${cut === 'oversized' ? `Every size in this chart is cut roomier than your ${category === 'bottoms' ? 'waist' : 'chest'} needs, so it is probably an oversized style. ${escape(best.size)} is the closest; pick it if you like a loose fit.` : `Every size in this chart is cut smaller than your ${category === 'bottoms' ? 'waist' : 'chest'} needs. ${escape(best.size)} is the closest, but it may feel tight.`}</p>` : ''}${between ? `<p class="between">You’re between ${escape(between.smaller)} and ${escape(between.larger)}. ${preference() === 'relaxed' ? `For the relaxed fit you prefer, go with ${escape(between.larger)}.` : preference() === 'close' ? `For the close fit you prefer, go with ${escape(between.smaller)}.` : `Choose ${escape(between.larger)} for more room or ${escape(between.smaller)} for a closer fit.`}</p>` : ''}${missing.length ? `<p class="help">Add your ${escape(missing.map(f => names[f].toLowerCase()).join(', '))} to sharpen this estimate.</p>` : ''}</div></div><details class="fit-details"><summary>View fit details <span>+</span></summary><div class="breakdown"><h3>Your size breakdown</h3>${results.map(r => `<div class="size-result"><div class="size-line"><span class="size-label">${escape(r.size)}</span><span class="rating">${escape(r.label)}</span><span class="score-text">${r.score === null ? '—' : `${r.score}/100`}</span></div><div class="bar"><span style="width:${r.score ?? 0}%"></span></div><div class="dimension-list">${r.details.map(d => `<span class="${d.score < 90 ? 'warning' : ''}">${escape(names[d.field])}: ${escape(d.note)} <small>(you ${escape(showRange(d.body))} · chart ${escape(showRange(d.chart))})</small></span>`).join('')}</div></div>`).join('')}</div><p class="disclaimer">This is a rule-based estimate, not a probability or a guarantee. Scores compare chart measurements with your body and general fit allowances. Height alone cannot predict garment length. Stretch, tailoring, oversized cuts and personal preference may change the result. Missing measurements reduce confidence.</p></details>`;
+    const confidence = referenceCategory ? 'Low confidence — general reference only' : switchTo ? 'Low confidence — check what the chart measures' : best.score < 55 ? 'Low confidence — check the chart type and how you like it to fit' : `${escape(best.confidence)} confidence`;
+    // An oversized cut scored for a closer fit fails every size by design: offer the oversized reading instead.
+    const oversizedPiece = preference() !== 'oversized' && (cut === 'oversized' || (/oversi[sz]ed/i.test(product?.title || '') && !recommended));
+    const oversizedBest = oversizedPiece ? scoreSizes(profile, chart, {category, basis:$('#basis').value, preference:'oversized'}).find(r => r.score !== null) : null;
+    $('#results').innerHTML = `<div class="recommend"><div class="score-hero"><p class="eyebrow">YOUR FIT SCORE</p><div class="score-value">${best.score}<span>/100</span></div><p class="score-rating">${escape(best.label)}</p></div><div class="recommend-copy"><p class="eyebrow">${recommended ? 'YOUR CLOSEST MATCH' : fair ? 'CLOSEST MATCH' : 'NO GOOD MATCH'}</p><h3>Size ${escape(best.size)} <span style="font-size:13px;font-weight:500">${escape(best.label)}</span></h3><p>${summary}<br>${confidence}</p>${switchTo ? `<p class="between basis-switch">This looks like a ${switchTo.basis === 'body' ? 'body-size' : 'garment'} chart: read that way, ${escape(switchTo.size)} scores ${switchTo.score}/100. <button type="button" class="secondary" data-switch-basis="${switchTo.basis}">Switch to ${switchTo.basis === 'body' ? 'body measurements' : 'garment measurements'}</button></p>` : ''}${switched ? `<p class="between">This chart was set to body measurements, but every size is at least 15 cm bigger than your ${category === 'bottoms' ? 'waist' : 'chest'}, so it lists the garment itself. Switched to garment measurements.</p>` : ''}${oversizedBest ? `<p class="between basis-switch">This piece is cut oversized, so every size is roomier than the ${escape(preference())} fit you chose. Scored for the oversized look it is made for, ${escape(oversizedBest.size)} gets ${oversizedBest.score}/100. <button type="button" class="secondary" data-preference="oversized">Score it as oversized</button></p>` : ''}${cut && !oversizedBest ? `<p class="between">${cut === 'oversized' ? `Every size in this chart is cut roomier than your ${category === 'bottoms' ? 'waist' : 'chest'} needs, so it is probably an oversized style. ${escape(best.size)} is the closest; pick it if you like a loose fit.` : `Every size in this chart is cut smaller than your ${category === 'bottoms' ? 'waist' : 'chest'} needs. ${escape(best.size)} is the closest, but it may feel tight.`}</p>` : ''}${between ? `<p class="between">You’re between ${escape(between.smaller)} and ${escape(between.larger)}. ${preference() === 'relaxed' ? `For the relaxed fit you prefer, go with ${escape(between.larger)}.` : preference() === 'close' ? `For the close fit you prefer, go with ${escape(between.smaller)}.` : preference() === 'oversized' ? `Both give an oversized look: ${escape(between.smaller)} as the brand intends it, ${escape(between.larger)} for even more room.` : `Choose ${escape(between.larger)} for more room or ${escape(between.smaller)} for a closer fit.`}</p>` : ''}${missing.length ? `<p class="help">Add your ${escape(missing.map(f => names[f].toLowerCase()).join(', '))} to sharpen this estimate.</p>` : ''}</div></div><details class="fit-details"><summary>View fit details <span>+</span></summary><div class="breakdown"><h3>Your size breakdown</h3>${results.map(r => `<div class="size-result"><div class="size-line"><span class="size-label">${escape(r.size)}</span><span class="rating">${escape(r.label)}</span><span class="score-text">${r.score === null ? '—' : `${r.score}/100`}</span></div><div class="bar"><span style="width:${r.score ?? 0}%"></span></div><div class="dimension-list">${r.details.map(d => `<span class="${d.score < 90 ? 'warning' : ''}">${escape(names[d.field])}: ${escape(d.note)} <small>(you ${escape(showRange(d.body))} · chart ${escape(showRange(d.chart))})</small></span>`).join('')}</div></div>`).join('')}</div><p class="disclaimer">This is a rule-based estimate, not a probability or a guarantee. Scores compare chart measurements with your body and general fit allowances. Height alone cannot predict garment length. Stretch, tailoring, oversized cuts and personal preference may change the result. Missing measurements reduce confidence.</p></details>`;
     $('#results').hidden = false; $('#results').focus({preventScroll:true}); $('#results').scrollIntoView({behavior:'auto',block:'start'}); store(); notice(referenceCategory ? 'Estimate ready. Based on general sizing.' : 'Your comparison is ready.',true);
   } catch (err) { notice(err.message); } finally { $('#calculate').disabled = false; }
 });
-$('#results').addEventListener('click', e => { const value = e.target.closest('[data-switch-basis]')?.dataset.switchBasis; if (!value) return; setBasis(value); $('#calculate').click(); });
+$('#results').addEventListener('click', e => {
+  const basis = e.target.closest('[data-switch-basis]')?.dataset.switchBasis, fit = e.target.closest('[data-preference]')?.dataset.preference;
+  if (basis) setBasis(basis);
+  else if (fit) $(`input[name=preference][value="${fit}"]`).checked = true;
+  else return;
+  $('#calculate').click();
+});
 $('#demo').addEventListener('click', () => {
   referenceCategory = null;
   product = {title:'Everyday cotton tee — example',brand:'FITCHECK SAMPLE · NOT A LIVE PRODUCT',url:null}; showProduct();
