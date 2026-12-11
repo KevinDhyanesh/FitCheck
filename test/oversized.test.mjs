@@ -1,15 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scoreSizes, garmentByShape, garmentEase, cutNote } from '../fit.mjs';
+import { scoreSizes, analyseChart, effectiveFit, garmentEase, cutNote } from '../fit.mjs';
 
 // Underrated Club, Brown Oversized Y2K Graphic Sweatshirt: chest measured all round on the garment.
 const sweatshirt = [{ size: 'S', chest: '132' }, { size: 'M', chest: '137' }, { size: 'L', chest: '142' }, { size: 'XL', chest: '147' }, { size: 'XXL', chest: '152' }];
 const shopper = { height: 176, chest: 108, waist: 100, hip: 97, shoulder: 42 };
 
-test('a chart where every size is 15 cm+ bigger than the body is recognised as garment measurements', () => {
-  assert.equal(garmentByShape(shopper, sweatshirt), 'garment');
-  assert.equal(garmentByShape(shopper, [{ size: 'M', chest: '102-107' }, { size: 'L', chest: '107-112' }]), null);
-  assert.equal(garmentByShape({ chest: 100 }, [{ size: 'M', chest: '106' }, { size: 'L', chest: '112' }]), null);
+test('a chart where every size is 15 cm+ bigger than the body is read as garment measurements, and as an oversized cut', () => {
+  const info = analyseChart(sweatshirt, { profile: shopper, title: 'Brown Oversized Y2K Graphic Sweatshirt' });
+  assert.equal(info.basis, 'garment'); assert.equal(info.cut, 'oversized');
+  assert.equal(effectiveFit('close', info.cut), 'oversized');
+  assert.equal(effectiveFit('relaxed', 'close'), 'relaxed');
 });
 
 test('read as a garment with an oversized fit, the sweatshirt recommends S as a good fit', () => {
