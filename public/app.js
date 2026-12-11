@@ -135,7 +135,7 @@ $('#import-form').addEventListener('submit', async e => {
       if (readProfile()[category === 'tops' ? 'chest' : 'waist']) $('#calculate').click();
     } else notice('Product details found, but no readable size table. Upload a photo of the brand size chart below.');
   } catch (err) { if (importJob === photoJob) notice(err.message); $('#chart-details').open = false; }
-  finally { $('#import').disabled = false; $('#import').textContent = 'Read link ↗'; }
+  finally { $('#import').disabled = false; $('#import').textContent = 'Read link'; }
 });
 $('#apply-chart').addEventListener('click', async () => {
   try { referenceCategory = null; const parsed = await api('parse', {text:$('#chart-text').value, unit:$('#chart-unit').value}); chosenBasis = $('#basis').value; chartCue = ''; chart = parsed.chart; preview(); if (!chart.length) throw new Error('No size rows found. Include a Size header and separate the columns with commas or tabs.'); $('#chart-details').open = false; notice('Chart ready. Compare sizes when you are ready.', true); }
@@ -172,7 +172,27 @@ $('#calculate').addEventListener('click', async () => {
       : fair ? `Size ${escape(best.size)} is the closest. Expect it to be ${escape(where(worst))}.`
       : `No size in this chart fits well. ${escape(best.size)} is the closest, but it is ${escape(where(worst))}.`;
     const confidence = referenceCategory ? 'Low confidence — general reference only' : best.score < 55 && !worst.via ? 'Low confidence — check the chart type and how you like it to fit' : `${escape(best.confidence)} confidence`;
-    $('#results').innerHTML = `<div class="recommend"><div class="score-hero"><p class="eyebrow">YOUR FIT SCORE</p><div class="score-value">${best.score}<span>/100</span></div><p class="score-rating">${escape(best.label)}</p></div><div class="recommend-copy"><p class="eyebrow">${recommended ? 'YOUR CLOSEST MATCH' : fair ? 'CLOSEST MATCH' : 'NO GOOD MATCH'}</p><h3>Size ${escape(best.size)} <span style="font-size:13px;font-weight:500">${escape(best.label)}</span></h3><p>${summary}<br>${confidence}</p>${readingNotes.map(n => `<p class="between">${escape(n)}</p>`).join('')}${cut ? `<p class="between">${cut === 'oversized' ? `Every size in this chart is cut roomier than your ${category === 'bottoms' ? 'waist' : 'chest'} needs, so it is probably an oversized style. ${escape(best.size)} is the closest; pick it if you like a loose fit.` : `Every size in this chart is cut smaller than your ${category === 'bottoms' ? 'waist' : 'chest'} needs. ${escape(best.size)} is the closest, but it may feel tight.`}</p>` : ''}${between ? `<p class="between">You’re between ${escape(between.smaller)} and ${escape(between.larger)}. ${fit === 'relaxed' ? `For the relaxed fit you prefer, go with ${escape(between.larger)}.` : fit === 'close' ? `For the close fit you prefer, go with ${escape(between.smaller)}.` : fit === 'oversized' ? `Both give an oversized look: ${escape(between.smaller)} as the brand intends it, ${escape(between.larger)} for even more room.` : `Choose ${escape(between.larger)} for more room or ${escape(between.smaller)} for a closer fit.`}</p>` : ''}${missing.length ? `<p class="help">Add your ${escape(missing.map(f => names[f].toLowerCase()).join(', '))} to sharpen this estimate.</p>` : ''}</div></div><details class="fit-details"><summary>View fit details <span>+</span></summary><div class="breakdown"><h3>Your size breakdown</h3>${results.map(r => `<div class="size-result"><div class="size-line"><span class="size-label">${escape(r.size)}</span><span class="rating">${escape(r.label)}</span><span class="score-text">${r.score === null ? '—' : `${r.score}/100`}</span></div><div class="bar"><span style="width:${r.score ?? 0}%"></span></div><div class="dimension-list">${r.details.map(d => `<span class="${d.score < 90 ? 'warning' : ''}">${escape(names[d.field])}: ${escape(d.note)} <small>(you ${escape(showRange(d.body))} · ${d.via ? `garment ${escape(d.via)}` : 'chart'} ${escape(showRange(d.chart))})</small></span>`).join('')}</div></div>`).join('')}</div><p class="disclaimer">This is a rule-based estimate, not a probability or a guarantee. Scores compare chart measurements with your body and general fit allowances. Height alone cannot predict garment length. Stretch, tailoring, oversized cuts and personal preference may change the result. Missing measurements reduce confidence.</p></details>`;
+    const verdict = recommended ? 'good' : fair ? 'fair' : 'poor';
+    const betweenText = between ? `You’re between ${escape(between.smaller)} and ${escape(between.larger)}. ${fit === 'relaxed' ? `For the relaxed fit you prefer, go with ${escape(between.larger)}.` : fit === 'close' ? `For the close fit you prefer, go with ${escape(between.smaller)}.` : fit === 'oversized' ? `Both give an oversized look: ${escape(between.smaller)} as the brand intends it, ${escape(between.larger)} for even more room.` : `Choose ${escape(between.larger)} for more room or ${escape(between.smaller)} for a closer fit.`}` : '';
+    const cutText = cut ? (cut === 'oversized' ? `Every size in this chart is cut roomier than your ${category === 'bottoms' ? 'waist' : 'chest'} needs, so it is probably an oversized style. ${escape(best.size)} is the closest; pick it if you like a loose fit.` : `Every size in this chart is cut smaller than your ${category === 'bottoms' ? 'waist' : 'chest'} needs. ${escape(best.size)} is the closest, but it may feel tight.`) : '';
+    $('#results').innerHTML = `<div class="recommend verdict-${verdict}">
+      <div class="score-hero">
+        <p class="score-kicker">Your fit score</p>
+        <p class="sr-only">${best.score} out of 100, ${escape(best.label)}</p>
+        <div class="score-value" aria-hidden="true"><span class="score-num" data-score="${best.score}">${best.score}</span><span class="score-of">/100</span></div>
+        <p class="score-rating">${escape(best.label)}</p>
+        <div class="meter" style="--score:${best.score}" aria-hidden="true"><span class="meter-fill"></span><span class="meter-zone" style="left:55%"><span>Fair</span></span><span class="meter-zone" style="left:75%"><span>Good</span></span></div>
+      </div>
+      <div class="recommend-copy">
+        <p class="result-kicker">${recommended ? 'Your closest match' : fair ? 'Closest match' : 'No good match'}</p>
+        <h3>Size ${escape(best.size)}</h3>
+        <p class="summary">${summary}</p>
+        <p class="confidence">${confidence}</p>
+        ${readingNotes.map(n => `<p class="between">${escape(n)}</p>`).join('')}${cutText ? `<p class="between">${cutText}</p>` : ''}${betweenText ? `<p class="between">${betweenText}</p>` : ''}${missing.length ? `<p class="help">Add your ${escape(missing.map(f => names[f].toLowerCase()).join(', '))} to sharpen this estimate.</p>` : ''}
+      </div>
+    </div>
+    <details class="fit-details"><summary>Compare every size</summary><div class="breakdown"><h3>Your size breakdown</h3>${results.map((r, i) => `<div class="size-result${r === best ? ' best' : ''}" style="--i:${i}"><span class="size-label">${escape(r.size)}</span><div class="size-line"><span class="rating">${escape(r.label)}</span><span class="score-text">${r.score === null ? '—' : `${r.score}/100`}</span></div><div class="bar"><span style="width:${r.score ?? 0}%"></span></div><div class="dimension-list">${r.details.map(d => `<span class="${d.score < 90 ? 'warning' : ''}">${escape(names[d.field])}: ${escape(d.note)} <small>(you ${escape(showRange(d.body))} · ${d.via ? `garment ${escape(d.via)}` : 'chart'} ${escape(showRange(d.chart))})</small></span>`).join('')}</div></div>`).join('')}</div><p class="disclaimer">This is a rule-based estimate, not a probability or a guarantee. Scores compare chart measurements with your body and general fit allowances. Height alone cannot predict garment length. Stretch, tailoring, oversized cuts and personal preference may change the result. Missing measurements reduce confidence.</p></details>`;
+    countUp($('#results .score-num'));
     $('#results').hidden = false; $('#results').focus({preventScroll:true}); $('#results').scrollIntoView({behavior:'auto',block:'start'}); store(); notice(referenceCategory ? 'Estimate ready. Based on general sizing.' : 'Your comparison is ready.',true);
   } catch (err) { notice(err.message); } finally { $('#calculate').disabled = false; }
 });
@@ -341,6 +361,13 @@ $('#photo-unit-choice').addEventListener('click', async e => {
 });
 
 // Studio interactions stay independent of chart parsing and scoring.
+// The score counts up from zero when a result appears; the final number is in the markup from the start.
+function countUp(el) {
+  if (!el || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const target = +el.dataset.score, start = performance.now(), duration = 900;
+  const step = now => { const t = Math.min(1, (now - start) / duration); el.textContent = Math.round(target * (1 - Math.pow(1 - t, 3))); if (t < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
 const garment = document.querySelector('#garment-object');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 let garmentTurn = -12;
@@ -350,8 +377,8 @@ $('#rotate-right').addEventListener('click', () => turnGarment(15));
 $('#reset-garment').addEventListener('click', () => { garmentTurn = 0; turnGarment(0); });
 garment.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || reducedMotion.matches) return; const rect = garment.getBoundingClientRect(); garment.style.setProperty('--turn', `${garmentTurn + (e.clientX-rect.left-rect.width/2)/rect.width*14}deg`); });
 garment.addEventListener('pointerleave', () => turnGarment(0));
-$('#profile-form').addEventListener('focusin', e => { const field=e.target.id; document.querySelectorAll('[data-guide]').forEach(g=>g.classList.toggle('active',g.dataset.guide===field)); $('#guide-caption').textContent = names[field] ? `${names[field].toUpperCase()} / MEASURE YOURSELF, NOT THE ILLUSTRATION` : 'FOCUS A MEASUREMENT TO SEE ITS GUIDE'; });
-$('#profile-form').addEventListener('focusout', () => { document.querySelectorAll('[data-guide]').forEach(g=>g.classList.remove('active')); $('#guide-caption').textContent = 'FOCUS A MEASUREMENT TO SEE ITS GUIDE'; });
+$('#profile-form').addEventListener('focusin', e => { const field=e.target.id; document.querySelectorAll('[data-guide]').forEach(g=>g.classList.toggle('active',g.dataset.guide===field)); $('#guide-caption').textContent = names[field] ? `${names[field]}: measure yourself, not the illustration.` : 'Select a measurement to see where it goes.'; });
+$('#profile-form').addEventListener('focusout', () => { document.querySelectorAll('[data-guide]').forEach(g=>g.classList.remove('active')); $('#guide-caption').textContent = 'Select a measurement to see where it goes.'; });
 $('#categories').addEventListener('click', () => { $('#required-note').textContent = category==='tops' ? 'Chest is required for tops. Everything else refines the estimate.' : 'Waist is required for bottoms. Everything else refines the estimate.'; });
 const dropZone=$('#chart-photo-form');
 for(const event of ['dragenter','dragover']) dropZone.addEventListener(event,e=>{e.preventDefault();if(!$('#chart-photo').disabled)dropZone.classList.add('dragging');});

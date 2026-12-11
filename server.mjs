@@ -169,7 +169,7 @@ export async function handleRequest(req, res) {
       return json(200, { results: scoreSizes(body.profile, body.chart, body) });
     }
     if (req.method !== 'GET') return json(405, { error: 'Method not allowed' });
-    const files = { '/api-client.mjs': ['api-client.mjs','text/javascript'], '/photo-table.mjs': ['photo-table.mjs','text/javascript'], '/chart-ocr.mjs': ['chart-ocr.mjs','text/javascript'], '/ocr-engine.mjs': ['ocr-engine.mjs','text/javascript'], '/fit.mjs': ['../fit.mjs','text/javascript'], '/extract.mjs': ['../extract.mjs','text/javascript'], '/brand-mark.svg': ['brand-mark.svg','image/svg+xml'], '/': ['index.html','text/html'], '/app.js': ['app.js','text/javascript'], '/style.css': ['style.css','text/css'] };
+    const files = { '/api-client.mjs': ['api-client.mjs','text/javascript'], '/photo-table.mjs': ['photo-table.mjs','text/javascript'], '/chart-ocr.mjs': ['chart-ocr.mjs','text/javascript'], '/ocr-engine.mjs': ['ocr-engine.mjs','text/javascript'], '/fit.mjs': ['../fit.mjs','text/javascript'], '/extract.mjs': ['../extract.mjs','text/javascript'], '/brand-mark.svg': ['brand-mark.svg','image/svg+xml'], '/': ['index.html','text/html'], '/app.js': ['app.js','text/javascript'], '/style.css': ['style.css','text/css'], '/fonts/bricolage-grotesque.woff2': ['fonts/bricolage-grotesque.woff2','font/woff2'], '/fonts/atkinson-hyperlegible-next.woff2': ['fonts/atkinson-hyperlegible-next.woff2','font/woff2'] };
     const path = req.url?.split('?')[0];
     const asset = ASSETS[path];
     if (asset) {
@@ -181,7 +181,7 @@ export async function handleRequest(req, res) {
     const file = files[path];
     if (!file) return json(404, { error: 'Not found' });
     // Hosted, pages may be cached briefly; locally they always reload so an update shows at once.
-    head(200, { 'Cache-Control': hosted() ? 'public, max-age=300' : 'no-store', 'Content-Type': `${file[1]}; charset=utf-8` }); res.end(await readFile(root + file[0]));
+    head(200, { 'Cache-Control': hosted() ? 'public, max-age=300' : 'no-store', 'Content-Type': file[1].startsWith('font/') ? file[1] : `${file[1]}; charset=utf-8` }); res.end(await readFile(root + file[0]));
   } catch (e) { json(400, { error: /proxy|tunnel|ECONN|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|fetch failed/i.test(e.message || '') ? (hosted() ? 'Could not connect to the store. Upload a photo of its size chart instead. Your existing chart is kept.' : 'Could not connect to the store. Check the server internet connection, or upload a size-chart photo. Your existing chart is kept.') : e.message || 'Something went wrong.' }); }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
