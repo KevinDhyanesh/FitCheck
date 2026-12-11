@@ -219,7 +219,8 @@ Open the address printed by the server. The default port is 3000.
 | **PowerShell blocks npm.ps1** | Use `npm.cmd start` or `node server.mjs`. |
 | **Port already in use** | Reuse the running Fitcheck instance, stop the conflicting application, or choose another port. |
 | **Store unavailable / request timed out** | Check the server’s internet connection. Some retailer pages block automated access or load charts with JavaScript; upload the chart photo instead. |
-| **Chart reader could not start** | Run `npm.cmd install` in the Fitcheck folder (or delete `node_modules` and start the launcher again), then reload the page. |
+| **An older Fitcheck is still running** | After updating, close every old Fitcheck command window (or end *Node.js JavaScript Runtime* in Task Manager), then start Fitcheck again. |
+| **Chart reader is not installed** | Start Fitcheck with the launcher or `npm.cmd start`; both install the reader when it is missing. Or run `npm.cmd install` in the folder. |
 | **Chart rows could not be read reliably** | Use a larger screenshot cropped to one chart. Keep headers, units and all size rows visible. |
 | **Chart unit is uncertain** | Confirm inches or centimetres using the unit-choice buttons. |
 

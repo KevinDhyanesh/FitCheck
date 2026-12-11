@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import { handleRequest } from '../server.mjs';
+import { readFileSync } from 'node:fs';
 
 async function request(url, body, extraHeaders = {}) {
   const req = Readable.from(body === undefined ? [] : [JSON.stringify(body)]);
@@ -72,4 +73,9 @@ test('a size table on the size-guide page is used directly', async () => {
   const p = await productPage('https://shop.example/products/tee', {}, async url => ({ url, body: Buffer.from(pages[url]) }));
   assert.deepEqual(p.chart, [{ size: 'S', chest: '100' }, { size: 'M', chest: '106' }]);
   assert.equal(p.chartSource, 'https://shop.example/pages/sizing');
+});
+test('health reports the version and whether the chart reader is installed', async () => {
+  const health = JSON.parse((await request('/api/health')).payload);
+  assert.equal(health.version, JSON.parse(readFileSync(new URL('../package.json', import.meta.url))).version);
+  assert.equal(health.reader, true);
 });

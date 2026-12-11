@@ -2,8 +2,18 @@
 // Everything is served by Fitcheck itself: no account, no key, nothing leaves this computer.
 let engine = null;
 
+// The page and the server must come from the same install: an older Fitcheck window still running
+// after an update, or an update without `npm install`, would otherwise fail with a bare "Failed to fetch".
+async function checkServer() {
+  let health;
+  try { health = await (await fetch('/api/health', { cache: 'no-store' })).json(); }
+  catch { throw new Error('Fitcheck cannot reach its server. Start it with Start Fitcheck.cmd and reload this page.'); }
+  if (health.reader === undefined) throw new Error('An older Fitcheck is still running. Close every Fitcheck window (the black command windows), start it again with Start Fitcheck.cmd, then reload this page.');
+  if (!health.reader) throw new Error('The chart reader is not installed yet. Close Fitcheck, start it with Start Fitcheck.cmd (it installs the reader), then reload this page.');
+}
 async function create(onStatus) {
   onStatus?.('Loading the on-device chart reader (first time only)…');
+  await checkServer();
   const ort = await import('/vendor/ort/ort.wasm.min.mjs');
   ort.env.wasm.wasmPaths = '/vendor/ort/';
   ort.env.wasm.numThreads = globalThis.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
@@ -16,7 +26,7 @@ async function create(onStatus) {
   });
 }
 export function loadEngine(onStatus) {
-  engine ||= create(onStatus).catch(error => { engine = null; throw new Error(`The chart reader could not start (${error.message}). Reload Fitcheck and try again.`); });
+  engine ||= create(onStatus).catch(error => { engine = null; throw /Fitcheck|chart reader/.test(error.message) ? error : new Error(`The chart reader could not start (${error.message}). Close Fitcheck, start it again with Start Fitcheck.cmd and reload this page.`); });
   return engine;
 }
 
