@@ -7,7 +7,7 @@ export async function requestApi(route, data, fetcher = fetch, timeout = 20000) 
     });
   } catch (error) {
     throw new Error(error.name === 'TimeoutError'
-      ? (route === 'read-chart' ? 'The chart reader took too long. Try again or crop the photo to just the table.' : 'The store request timed out. Try again or upload its size-chart photo.')
+      ? 'The store request timed out. Try again or upload its size-chart photo.'
       : 'Fitcheck cannot reach its server. Run npm.cmd start in the Fitcheck folder and reload this page.');
   }
   let result;

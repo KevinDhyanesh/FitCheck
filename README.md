@@ -10,7 +10,7 @@ A digital fitting studio that compares your measurements with a brand’s size c
 
 ![Node.js](https://img.shields.io/badge/Node.js-22%2B-20221d?logo=nodedotjs&logoColor=d2f34c)
 ![JavaScript](https://img.shields.io/badge/JavaScript-ES_Modules-20221d?logo=javascript&logoColor=d2f34c)
-![OCR](https://img.shields.io/badge/OCR-Tesseract.js-20221d)
+![OCR](https://img.shields.io/badge/Chart_reader-PaddleOCR_on--device-20221d)
 ![Storage](https://img.shields.io/badge/Storage-Browser_Local_Storage-20221d)
 ![Status](https://img.shields.io/badge/Status-Local_Prototype-d2f34c?labelColor=20221d)
 
@@ -19,7 +19,7 @@ A digital fitting studio that compares your measurements with a brand’s size c
 </div>
 
 > [!NOTE]
-> Fitcheck provides **rule-based fit estimates**, not a guarantee of comfort or sizing accuracy. Size charts are read by an AI vision model when one is configured, with on-device OCR as the fallback.
+> Fitcheck provides **rule-based fit estimates**, not a guarantee of comfort or sizing accuracy. Size charts are read by a deep-learning text recogniser (PaddleOCR) that runs inside your browser: no account, no key, nothing uploaded.
 
 ---
 
@@ -51,7 +51,7 @@ Enter body measurements in centimetres or inches. Choose close, regular or relax
 <td width="33%" valign="top">
 
 ### 📷 Read a size chart
-Upload a chart photo. The reader enhances small text, reconstructs table rows and rereads uncertain numeric cells before comparing sizes.
+Upload a chart photo or screenshot. An on-device PaddleOCR model finds every piece of text, Fitcheck rebuilds the table from where each piece sits, and cells it is unsure of are read again on their own.
 
 </td>
 <td width="33%" valign="top">
@@ -65,7 +65,7 @@ An open specification-sheet layout, oversized type and a garment illustration wi
 <td valign="top">
 
 ### 🔗 Import a product
-Paste a public HTTPS product link to look for an accessible HTML size table. Failed imports keep your existing chart intact.
+Paste a public HTTPS product link. Fitcheck reads HTML size tables, follows the store's size-guide page, and reads size-chart pictures on the page with the same on-device reader. Failed imports keep your existing chart intact.
 
 </td>
 <td valign="top">
@@ -120,12 +120,14 @@ A small Node.js HTTP server serves the interface and handles retailer imports. T
 
 ```mermaid
 flowchart TD
-  Photo["Size-chart photo"] --> OCR["Browser OCR and image enhancement"]
-  OCR --> Parse["Chart parsing and unit conversion"]
+  Photo["Size-chart photo"] --> OCR["On-device PaddleOCR (ONNX Runtime Web)"]
+  OCR --> Grid["Table rebuilt from text positions, unclear cells reread"]
+  Grid --> Parse["Chart parsing and unit conversion"]
   URL["Product URL"] --> Server["Local Node.js API"]
-  Server --> Store["Retailer HTML page"]
+  Server --> Store["Product page and size-guide page"]
   Store --> Server
-  Server --> Parse
+  Server -->|HTML table| Parse
+  Server -->|chart picture| OCR
   Parse --> Fit["Browser fit scoring"]
   Body["Measurements and fit preference"] --> Fit
   Fit --> Result["Score, closest size and reasoning"]
@@ -135,10 +137,12 @@ flowchart TD
 |---|---|
 | [`server.mjs`](server.mjs) | Static routes, health check, product import, parsing and comparison endpoints. |
 | [`extract.mjs`](extract.mjs) | Product details (JSON-LD, meta tags), HTML and embedded-JSON tables, dual-unit columns, fractions, half widths and transposed tables. |
-| [`vision.mjs`](vision.mjs) | Optional Claude reader for chart images and product-page text, using a strict JSON schema. |
 | [`fit.mjs`](fit.mjs) | Shared fit scoring, garment ease, body ranges and measurement reasoning. |
 | [`public/app.js`](public/app.js) | Form state, saved settings, photo preparation, chart selection and result rendering. |
-| [`public/photo-table.mjs`](public/photo-table.mjs) | On-device OCR helpers: rebuild size tables from recognised words, reread unclear cells and validate rows. |
+| [`public/ocr-engine.mjs`](public/ocr-engine.mjs) | Loads the on-device reader (ONNX Runtime Web, esearch-ocr, PaddleOCR models) and reads a picture, rereading skipped or misread cells. |
+| [`public/chart-ocr.mjs`](public/chart-ocr.mjs) | Rebuilds the table from text boxes: rows, columns, two-line headers, the chart's unit and notes around it. |
+| [`public/photo-table.mjs`](public/photo-table.mjs) | Checks on a read chart: valid rows, gender/clothing mismatch, unit guess. |
+| [`scripts/chart-benchmark.mjs`](scripts/chart-benchmark.mjs) | Runs the real reader on the fixture pictures in a headless browser and reports accuracy. |
 | [`public/api-client.mjs`](public/api-client.mjs) | Product-import requests, timeout handling and useful connection errors. |
 | [`public/style.css`](public/style.css) | Studio styling, responsive layouts, interaction states and reduced-motion rules. |
 | [`start-fitcheck.mjs`](start-fitcheck.mjs) | Startup health check, server launch and Windows browser opening. |
@@ -151,13 +155,13 @@ flowchart TD
 |---|---|
 | Interface | Semantic HTML, CSS and vanilla JavaScript modules |
 | Runtime | Node.js 22+ and built-in HTTP, HTTPS and DNS modules |
-| Recognition | Tesseract.js 5.1.1, loaded on demand from a CDN |
+| Recognition | PaddleOCR PP-OCRv4 models (text detection + English recognition) run with ONNX Runtime Web through esearch-ocr, all served by Fitcheck itself |
 | Image preparation | Browser Canvas and ImageBitmap APIs |
 | Persistence | Browser local storage |
 | Testing | Built-in Node.js test runner and assertions |
 | Visual interaction | Lightweight SVG/CSS garment with perspective and measurement guides |
 
-There is no frontend framework, database, API key or server npm dependency required for the current implementation.
+There is no frontend framework, database or API key. `npm install` fetches the reader's runtime and models (about 20 MB used at run time).
 
 </details>
 
@@ -175,26 +179,11 @@ npm start
 
 Open **http://127.0.0.1:3000/**. Keep the server terminal open while using the app.
 
-### AI chart reader (recommended)
+### Chart reader
 
-On-device OCR struggles with real size charts: coloured header bands, merged cells, ranges like `81–86`, two units side by side, or charts that are only a picture on the store page. With an Anthropic API key, Fitcheck sends the chart image (or the product page text) to Claude and gets back a structured table, which is then converted and checked by the same parser as everything else.
+The size-chart reader runs entirely in your browser with a PaddleOCR deep-learning model, so it needs no account, key or internet connection once installed, and the same picture always gives the same result. The first read loads the model (a few seconds); later reads take about 2 to 5 seconds.
 
-```bash
-npm install
-# macOS / Linux
-ANTHROPIC_API_KEY=sk-ant-... npm start
-# Windows PowerShell
-$env:ANTHROPIC_API_KEY="sk-ant-..."; npm.cmd start
-```
-
-Get a key at https://console.anthropic.com. Optional settings: `FITCHECK_MODEL` (default `claude-opus-5-5`), `FITCHECK_VISION=off` to force on-device OCR only, `FITCHECK_VISION=on` to use a credential the SDK finds itself (for example `ant auth login`).
-
-With the reader on:
-
-- **Chart photos** go to the server and are read by the model first; if that fails, the browser OCR runs as before.
-- **Product links** are parsed for HTML tables, structured product data (JSON-LD), tables hidden inside the page's JSON (Shopify, Next.js) and Shopify's product JSON. If none hold a chart, the page text and then any "size chart" images on the page are read by the model.
-
-Each read costs roughly a cent. Chart images leave your computer when the reader is on; leave the key unset to keep everything local.
+Run `npm install` once after downloading or updating Fitcheck (the Windows launcher does this for you).
 
 ### Windows quick start
 
@@ -230,7 +219,7 @@ Open the address printed by the server. The default port is 3000.
 | **PowerShell blocks npm.ps1** | Use `npm.cmd start` or `node server.mjs`. |
 | **Port already in use** | Reuse the running Fitcheck instance, stop the conflicting application, or choose another port. |
 | **Store unavailable / request timed out** | Check the server’s internet connection. Some retailer pages block automated access or load charts with JavaScript; upload the chart photo instead. |
-| **Photo reader cannot load** | Internet access is needed to load Tesseract.js and its worker/language assets. Check the connection and retry. |
+| **Chart reader could not start** | Run `npm.cmd install` in the Fitcheck folder (or delete `node_modules` and start the launcher again), then reload the page. |
 | **Chart rows could not be read reliably** | Use a larger screenshot cropped to one chart. Keep headers, units and all size rows visible. |
 | **Chart unit is uncertain** | Confirm inches or centimetres using the unit-choice buttons. |
 
@@ -246,17 +235,18 @@ npm test
 
 On Windows PowerShell, use `npm.cmd test` if script execution is restricted.
 
-The suite currently contains **48 tests** and runs on every push and pull request (Ubuntu and Windows) through GitHub Actions. It covers:
+The suite currently contains **65 tests** and runs on every push and pull request (Ubuntu and Windows) through GitHub Actions. It covers:
 
 - Garment ease, body ranges, tight-fit penalties and missing-measurement handling.
 - Inch conversion, HTML extraction, transposed tables and sleeve-length separation.
 - Column mapping (shoulder-to-hem length, under-bust), combined and tall sizes, unit notes above tables and choosing the chart that matches the selected filters.
 - Between-sizes advice and single-value body charts.
-- OCR row reconstruction, targeted numeric rereading and missing-size detection.
+- Table rebuilding from the reader's recorded output for 16 fixture charts (banded headers, ranges, transposed, dual units, two-line headers, small JPEG, phone-photo skew, product-page screenshot, comma decimals, tight grids), plus gap and misread-cell detection.
+- Size-guide link following and chart-picture collection for product links.
 - Server routes, private-address rejection, origin and host checks, and HTTPS validation.
 - Offline API errors, static-server responses and store error messages.
 
-These checks validate the code paths and fixtures. They do not establish OCR accuracy across every retailer chart or confirm that every live store is reachable.
+To check the model itself on the fixture pictures, run `node scripts/chart-benchmark.mjs` (needs Playwright). It currently reads all 16 exactly. These checks do not establish accuracy across every retailer chart or confirm that every live store is reachable.
 
 ---
 
@@ -265,13 +255,13 @@ These checks validate the code paths and fixtures. They do not establish OCR acc
 | Topic | Current implementation |
 |---|---|
 | **Measurements** | Saved in the current browser when requested and after a completed comparison. The clear-data action removes the saved profile. |
-| **Photo processing** | OCR runs in the browser. The app’s photo flow does not upload the image to the local API. |
+| **Photo processing** | The chart reader runs in the browser. Uploaded photos never leave the page. |
 | **Sizing** | Chart parsing and comparison run in the browser after the page loads. The server also exposes parse/check endpoints for callers. |
-| **External connections** | The browser downloads OCR assets from a CDN; the server requests retailer pages for link imports. |
+| **External connections** | None for photos. For link imports the server requests the product page, its size-guide page and size-chart pictures. |
 | **Import restrictions** | Public HTTPS URLs only, with DNS validation, private-address rejection, pinned DNS answers, request timeouts and response-size limits. |
 | **Hosting** | The server binds to loopback and refuses requests addressed to any other host name, which blocks DNS-rebinding pages. This repository is a local prototype, without authentication or a production multi-user backend. |
 
-**Known limits:** OCR may misread small or complex charts. Fabric stretch, cut, tailoring and personal comfort can change the real fit. The garment illustration does not simulate cloth or body shape. GitHub Pages alone cannot run the Node.js product-import API.
+**Known limits:** The reader may still misread very small, blurred or handwritten charts; check the numbers it shows. Fabric stretch, cut, tailoring and personal comfort can change the real fit. The garment illustration does not simulate cloth or body shape. GitHub Pages alone cannot run the Node.js product-import API.
 
 ---
 
@@ -280,7 +270,7 @@ These checks validate the code paths and fixtures. They do not establish OCR acc
 | Status | Area | Scope |
 |---|---|---|
 | ✅ Implemented | Core comparison | Measurements, preferences, units, scores and size reasoning |
-| ✅ Implemented | Photo workflow | Enhancement, OCR, row reconstruction, preview and removal |
+| ✅ Implemented | Photo workflow | On-device PaddleOCR reader, table rebuilding, cell rereading, preview and removal |
 | ✅ Implemented | Studio interface | Responsive editorial layout and interactive garment guides |
 | ✅ Implemented | Recovery | Local parsing/scoring, retained charts after failed imports and startup launcher |
 | 💡 Proposed | Image tools | Crop, rotate and zoom before recognition |
@@ -289,6 +279,12 @@ These checks validate the code paths and fixtures. They do not establish OCR acc
 | 💡 Proposed | Import coverage | Retailer-specific adapters and a broader collection of chart fixtures |
 
 Proposed items are ideas for future work and are not available in the current app.
+
+---
+
+## 🙏 Credits
+
+The chart reader uses [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) PP-OCRv4 models and English dictionary (Apache-2.0), converted to ONNX by [paddle-ocr-onnx-models](https://github.com/ocavue/paddle-ocr-onnx-models), run by [esearch-ocr](https://github.com/xushengfeng/eSearch-OCR) (Apache-2.0) on [ONNX Runtime Web](https://onnxruntime.ai) (MIT).
 
 ---
 

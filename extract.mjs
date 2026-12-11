@@ -33,7 +33,8 @@ export function numbersIn(value) {
 }
 function toRows(text) {
   if (/<tr[\s>]/i.test(text)) return [...text.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map(r => [...r[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(c => clean(c[1])));
-  return text.trim().split(/\r?\n/).filter(Boolean).map(r => r.trim().split(/\t|\s*\|\s*|\s*,\s*|\s*;\s*|\s{2,}/).map(clean));
+  // Keep a leading tab: it is an empty first header cell (charts often leave the size header blank).
+  return text.split(/\r?\n/).filter(r => r.trim()).map(r => r.replace(/^ +| +$/g, '').split(/\t|\s*\|\s*|\s*,\s*|\s*;\s*|\s{2,}/).map(clean));
 }
 export function parseChart(text, unit = 'cm') {
   let rows = toRows(text);
@@ -155,17 +156,20 @@ function chartImages(html, base) {
   }
   return found.slice(0, 3);
 }
-// Visible text, focused on size-related passages, for the language-model fallback.
-export function pageText(html, limit = 24000) {
-  const text = clean(html.replace(/<(script|style|svg|noscript)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<\/(p|div|li|tr|h\d|br)>/gi, '\n'));
-  if (text.length <= limit) return text;
-  const windows = [];
-  for (const m of text.matchAll(/size (?:chart|guide)|measurements?|\bchest\b|\bbust\b|\bwaist\b/gi)) windows.push([Math.max(0, m.index - 1500), m.index + 3000]);
-  if (!windows.length) return text.slice(0, limit);
-  windows.sort((a, b) => a[0] - b[0]);
-  const merged = [];
-  for (const w of windows) { const last = merged.at(-1); if (last && w[0] <= last[1]) last[1] = Math.max(last[1], w[1]); else merged.push(w); }
-  return merged.map(([a, b]) => text.slice(a, b)).join('\n…\n').slice(0, limit);
+// Links to a separate size-guide page on the same store, e.g. <a href="/pages/size-guide">Size guide</a>.
+export function sizeGuideLinks(html, base) {
+  const site = host => host.split('.').slice(-2).join('.');
+  const origin = new URL(base);
+  const found = [];
+  for (const m of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+    const href = m[1].match(/\bhref\s*=\s*["']([^"']+)["']/i)?.[1];
+    if (!href || !/size[\s_-]*(?:guide|chart|table)|sizing|measurements|fit[\s_-]*guide/i.test(`${clean(m[2])} ${decode(href)}`)) continue;
+    try {
+      const url = new URL(decode(href), base); url.hash = '';
+      if (url.protocol === 'https:' && site(url.hostname) === site(origin.hostname) && url.href !== origin.href && !found.includes(url.href)) found.push(url.href);
+    } catch {}
+  }
+  return found.slice(0, 2);
 }
 export function extractProduct(html, url, hints = {}) {
   const meta = (key) => {
@@ -187,7 +191,7 @@ export function extractProduct(html, url, hints = {}) {
     sizes: details.sizes || [],
     material: details.material,
     chart: found[0]?.chart || [],
-    chartImages: chartImages(html, url),
+    chartImages: chartImages(`${html} ${unescapeEmbeddedHtml(html)}`, url),
     url, source: 'Product page', needsReview: true
   };
 }
