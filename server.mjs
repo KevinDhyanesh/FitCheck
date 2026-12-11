@@ -20,10 +20,42 @@ const ASSETS = {
   '/models/ocr-rec.onnx': [modules + 'paddle-ocr-onnx-models/models/en_PP-OCRv4_rec.onnx', 'application/octet-stream'],
   '/models/ocr-keys.txt': [root + 'models/en_dict.txt', 'text/plain; charset=utf-8']
 };
+// Hosting. Run locally, Fitcheck answers only on this computer. Hosted, PUBLIC_HOSTS (comma-separated) names
+// the domains it may be reached at; Render's own address is added automatically.
+const PUBLIC_HOSTS = [...(process.env.PUBLIC_HOSTS || '').split(','), process.env.RENDER_EXTERNAL_HOSTNAME || '']
+  .map(h => h.trim().toLowerCase()).filter(Boolean);
+export const hosted = () => PUBLIC_HOSTS.length > 0;
+const LOCAL_HOSTS = ['127.0.0.1', 'localhost', '[::1]'];
+// Behind a hosting proxy the visitor's address is in X-Forwarded-For; locally it is never trusted.
+const TRUST_PROXY = process.env.TRUST_PROXY === '1' || !!process.env.RENDER;
+function clientAddress(req) {
+  const forwarded = TRUST_PROXY ? String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() : '';
+  return forwarded || req.socket?.remoteAddress || 'unknown';
+}
+// Requests per visitor per minute. Store fetches cost the most, so they get the smallest budget.
+const LIMITS = { '/api/import': 10, '/api/chart-image': 20, '/api/parse': 120, '/api/check': 120 };
+const buckets = new Map();
+export function rateLimited(route, client, now = Date.now()) {
+  const key = `${route} ${client}`, minute = Math.floor(now / 60000);
+  const bucket = buckets.get(key);
+  if (!bucket || bucket.minute !== minute) { buckets.set(key, { minute, count: 1 }); if (buckets.size > 50000) buckets.clear(); return false; }
+  return ++bucket.count > (LIMITS[route] ?? 60);
+}
+// At most this many store fetches run at once, whoever asks.
+let outbound = 0;
+const MAX_OUTBOUND = Number(process.env.MAX_OUTBOUND) || 20;
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'X-Frame-Options': 'DENY',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  // Scripts only from Fitcheck itself; WebAssembly for the chart reader; store product images over HTTPS.
+  'Content-Security-Policy': "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+};
 export const VERSION = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version;
 // The reader's files come from `npm install`; a fresh download or an update without it has none.
 export const readerInstalled = () => Object.values(ASSETS).every(([file]) => existsSync(file));
-export const READER_MISSING = 'The chart reader is not installed. Close Fitcheck, then start it with Start Fitcheck.cmd (or run npm install in the Fitcheck folder) and reload this page.';
+export const READER_MISSING = hosted() ? 'The chart reader is unavailable right now. Try again later, or paste a product link.' : 'The chart reader is not installed. Close Fitcheck, then start it with Start Fitcheck.cmd (or run npm install in the Fitcheck folder) and reload this page.';
 function publicAddress(address) {
   if (address.includes(':')) return false; // IPv4-only fetch validation, including mapped-address protection.
   const p = address.split('.').map(Number);
@@ -106,25 +138,31 @@ async function chartImage(raw) {
   return { type: image.contentType.split(';')[0].replace('image/jpg', 'image/jpeg'), body: image.body };
 }
 export async function handleRequest(req, res) {
-  const json = (code, data) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(data)); };
+  const secure = hosted() ? { ...SECURITY_HEADERS, 'Strict-Transport-Security': 'max-age=31536000' } : SECURITY_HEADERS;
+  const head = (code, headers) => res.writeHead(code, { ...secure, ...headers });
+  const json = (code, data) => { head(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(data)); };
   try {
-    // Fitcheck only listens on this computer. Refusing other Host names stops a web page from
-    // pointing its own domain at 127.0.0.1 (DNS rebinding) to use this server.
+    // Refusing unknown Host names stops a web page from pointing its own domain at this server (DNS rebinding).
     const hostname = String(req.headers.host || '').replace(/:\d+$/, '').toLowerCase();
-    if (!['127.0.0.1', 'localhost', '[::1]'].includes(hostname)) return json(403, { error: 'Open Fitcheck at http://127.0.0.1 on this computer.' });
+    if (!LOCAL_HOSTS.includes(hostname) && !PUBLIC_HOSTS.includes(hostname)) return json(403, { error: hosted() ? 'Unknown address.' : 'Open Fitcheck at http://127.0.0.1 on this computer.' });
     if (req.method === 'GET' && req.url === '/api/health') return json(200, { ok: true, version: VERSION, reader: readerInstalled() });
     if (req.method === 'POST' && ['/api/import','/api/check','/api/parse','/api/chart-image'].includes(req.url)) {
-      if (req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) return json(403, { error: 'Cross-origin request rejected.' });
+      if (req.headers.origin && ![`http://${req.headers.host}`, `https://${req.headers.host}`].includes(req.headers.origin)) return json(403, { error: 'Cross-origin request rejected.' });
+      if (rateLimited(req.url, clientAddress(req))) return json(429, { error: 'Too many requests. Wait a minute and try again.' });
       let raw = ''; for await (const chunk of req) { raw += chunk; if (raw.length > 60000) return json(413, { error: 'Input is too large.' }); }
       let body;
       try { body = JSON.parse(raw); } catch { return json(400, { error: 'The request was not readable. Reload Fitcheck and try again.' }); }
       if (!body || typeof body !== 'object') return json(400, { error: 'The request was not readable. Reload Fitcheck and try again.' });
       const hints = { gender: ['women','men'].includes(body.gender) ? body.gender : undefined, category: ['tops','bottoms'].includes(body.category) ? body.category : undefined };
-      if (req.url === '/api/import') return json(200, await productPage(body.url, hints));
-      if (req.url === '/api/chart-image') {
-        const image = await chartImage(body.url);
-        res.writeHead(200, { 'Content-Type': image.type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
-        return res.end(image.body);
+      if (req.url === '/api/import' || req.url === '/api/chart-image') {
+        if (outbound >= MAX_OUTBOUND) return json(503, { error: 'Fitcheck is busy. Try again in a moment, or upload a photo of the size chart.' });
+        outbound++;
+        try {
+          if (req.url === '/api/import') return json(200, await productPage(body.url, hints));
+          const image = await chartImage(body.url);
+          head(200, { 'Content-Type': image.type, 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'" });
+          return res.end(image.body);
+        } finally { outbound--; }
       }
       if (req.url === '/api/parse') return json(200, { chart: parseChart(body.text || '', body.unit) });
       if (!Array.isArray(body.chart) || body.chart.length > 30 || !body.profile || !['tops','bottoms'].includes(body.category) || !['garment','body'].includes(body.basis) || !['close','regular','relaxed'].includes(body.preference)) return json(400, { error: 'Check your measurements and chart settings.' });
@@ -137,15 +175,20 @@ export async function handleRequest(req, res) {
     if (asset) {
       if (!existsSync(asset[0])) return json(503, { error: READER_MISSING });
       // The on-device reader's runtime and models are large and never change for an installed version.
-      res.writeHead(200, { 'Cache-Control': 'public, max-age=604800', 'Content-Type': asset[1], 'X-Content-Type-Options': 'nosniff' });
+      head(200, { 'Cache-Control': 'public, max-age=604800', 'Content-Type': asset[1] });
       return res.end(await readFile(asset[0]));
     }
     const file = files[path];
     if (!file) return json(404, { error: 'Not found' });
-    res.writeHead(200, { 'Cache-Control': 'no-store', 'Content-Type': `${file[1]}; charset=utf-8`, 'X-Content-Type-Options': 'nosniff' }); res.end(await readFile(root + file[0]));
-  } catch (e) { json(400, { error: /proxy|tunnel|ECONN|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|fetch failed/i.test(e.message || '') ? 'Could not connect to the store. Check the server internet connection, or upload a size-chart photo. Your existing chart is kept.' : e.message || 'Something went wrong.' }); }
+    // Hosted, pages may be cached briefly; locally they always reload so an update shows at once.
+    head(200, { 'Cache-Control': hosted() ? 'public, max-age=300' : 'no-store', 'Content-Type': `${file[1]}; charset=utf-8` }); res.end(await readFile(root + file[0]));
+  } catch (e) { json(400, { error: /proxy|tunnel|ECONN|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|fetch failed/i.test(e.message || '') ? (hosted() ? 'Could not connect to the store. Upload a photo of its size chart instead. Your existing chart is kept.' : 'Could not connect to the store. Check the server internet connection, or upload a size-chart photo. Your existing chart is kept.') : e.message || 'Something went wrong.' }); }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (!readerInstalled()) console.warn(READER_MISSING);
-  http.createServer(handleRequest).listen(Number(process.env.PORT) || 3000, '127.0.0.1', () => console.log(`Fitcheck is ready at http://127.0.0.1:${Number(process.env.PORT) || 3000}`));
+  // Hosted, listen on every interface so the host's proxy can reach the server; locally, only this computer.
+  const bind = process.env.HOST || (hosted() ? '0.0.0.0' : '127.0.0.1'), port = Number(process.env.PORT) || 3000;
+  const server = http.createServer(handleRequest);
+  server.requestTimeout = 90_000; server.headersTimeout = 20_000;
+  server.listen(port, bind, () => console.log(hosted() ? `Fitcheck is serving ${PUBLIC_HOSTS.join(', ')} on ${bind}:${port}` : `Fitcheck is ready at http://127.0.0.1:${port}`));
 }

@@ -5,11 +5,13 @@ let engine = null;
 // The page and the server must come from the same install: an older Fitcheck window still running
 // after an update, or an update without `npm install`, would otherwise fail with a bare "Failed to fetch".
 async function checkServer() {
+  // On the web the visitor cannot restart anything: keep the advice to what they can do.
+  const local = /^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname);
   let health;
   try { health = await (await fetch('/api/health', { cache: 'no-store' })).json(); }
-  catch { throw new Error('Fitcheck cannot reach its server. Start it with Start Fitcheck.cmd and reload this page.'); }
-  if (health.reader === undefined) throw new Error('An older Fitcheck is still running. Close every Fitcheck window (the black command windows), start it again with Start Fitcheck.cmd, then reload this page.');
-  if (!health.reader) throw new Error('The chart reader is not installed yet. Close Fitcheck, start it with Start Fitcheck.cmd (it installs the reader), then reload this page.');
+  catch { throw new Error(local ? 'Fitcheck cannot reach its server. Start it with Start Fitcheck.cmd and reload this page.' : 'Fitcheck could not be reached. Check your connection and reload this page.'); }
+  if (health.reader === undefined) throw new Error(local ? 'An older Fitcheck is still running. Close every Fitcheck window (the black command windows), start it again with Start Fitcheck.cmd, then reload this page.' : 'Fitcheck was just updated. Reload this page.');
+  if (!health.reader) throw new Error(local ? 'The chart reader is not installed yet. Close Fitcheck, start it with Start Fitcheck.cmd (it installs the reader), then reload this page.' : 'The chart reader is unavailable right now. Try again later, or paste a product link.');
 }
 async function create(onStatus) {
   onStatus?.('Loading the on-device chart reader (first time only)…');
@@ -26,7 +28,7 @@ async function create(onStatus) {
   });
 }
 export function loadEngine(onStatus) {
-  engine ||= create(onStatus).catch(error => { engine = null; throw /Fitcheck|chart reader/.test(error.message) ? error : new Error(`The chart reader could not start (${error.message}). Close Fitcheck, start it again with Start Fitcheck.cmd and reload this page.`); });
+  engine ||= create(onStatus).catch(error => { engine = null; throw /Fitcheck|chart reader/.test(error.message) ? error : new Error(`The chart reader could not start (${error.message}). ${/^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname) ? 'Close Fitcheck, start it again with Start Fitcheck.cmd and reload this page.' : 'Reload this page and try again.'}`); });
   return engine;
 }
 
