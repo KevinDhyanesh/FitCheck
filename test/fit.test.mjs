@@ -9,7 +9,7 @@ test('a balanced top outranks a tight top', () => {
 });
 test('body ranges and garment ease use separate interpretations', () => {
   const p = {waist:86,hip:100}; const chart = [{size:'M',waist:'84-88',hip:'98-102'}];
-  assert.equal(scoreSizes(p,chart,{category:'bottoms',basis:'body'})[0].score,100);
+  assert.equal(scoreSizes(p,chart,{category:'bottoms',basis:'body'})[0].score,90); // two measurements: capped at 90
 });
 test('no shared measurements gives no fabricated rating', () => {
   assert.equal(scoreSizes({height:180},[{size:'L',chest:110}])[0].score,null);

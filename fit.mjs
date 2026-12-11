@@ -35,36 +35,57 @@ export function scoreSizes(profile, chart, { category = 'tops', basis = 'garment
     const half = gap => Math.min(4, Math.max(1, gap ?? below ?? above ?? 2));
     return [value - half(below), value + half(above)];
   };
+  // Score one measurement. Garment widths are judged by the room they leave (garment − body): less room than the
+  // chosen fit is snug, only steeply penalised once the garment is smaller than the body.
+  const judge = (field, body, raw, garmentField = field) => {
+    if (basis === 'garment' && !['length', 'inseam'].includes(field)) {
+      const room = raw[0] - body;
+      const [a, b] = field === garmentField ? garmentEase(field, category, preference) : [2, Infinity];
+      const short = room < a ? a - Math.max(room, 0) : 0, negative = Math.max(0, Math.min(a, 2) - room), extra = room > b ? room - b : 0;
+      const score = Math.round(100 * Math.exp(-short / 30 - negative / 3 - extra / 14));
+      const note = room < 0 ? 'Too small' : room < Math.min(a, 2) ? 'No room to move' : room < a ? 'Snug' : room > b ? (extra > 8 ? 'Too big' : 'Roomy') : 'In range';
+      return { score, distance: +(short + extra).toFixed(1), fit: room < a ? 'tight' : room > b ? 'loose' : 'ok', note };
+    }
+    let lo, hi;
+    if (basis === 'body') [lo, hi] = raw.length > 1 ? [raw[0], raw[1]] : bodyWindow(field, raw[0]);
+    else { const [a, b] = garmentEase(field, category, preference); lo = raw[0] - b; hi = raw[0] - a; }
+    const distance = body < lo ? lo - body : body > hi ? body - hi : 0;
+    const over = body > hi; // the shopper is bigger than the size (or wants it longer)
+    return { score: Math.round(100 * Math.exp(-distance / (over ? 6 : 14))), distance: +distance.toFixed(1), fit: distance === 0 ? 'ok' : over ? 'tight' : 'loose', note: severity(field, distance, over) };
+  };
   return chart.map(row => {
-    const details = [];
+    const details = [], checks = [];
     for (const field of fields) {
       const body = Number(profile[field]);
       if (!(body > 0) || row[field] == null || row[field] === '') continue;
-      const raw = String(row[field]).match(/\d+(?:\.\d+)?/g)?.map(Number);
-      if (!raw?.length || raw[0] <= 0) continue;
-      let lo, hi;
-      if (basis === 'body') [lo, hi] = raw.length > 1 ? [raw[0], raw[1]] : bodyWindow(field, raw[0]);
-      else {
-        const [a, b] = garmentEase(field, category, preference);
-        lo = raw[0] - b; hi = raw[0] - a;
+      const raw = numbers(row[field]);
+      if (!raw.length || raw[0] <= 0) continue;
+      details.push({ field, body, chart: String(row[field]), ...judge(field, body, raw) });
+    }
+    // A top's chest width is the garment's width all the way down. When the chart lists no waist or hips, the
+    // shopper's waist and hips still have to fit inside it: a 140 cm waist cannot go into a 120 cm tee.
+    const chest = numbers(row.chest);
+    if (category === 'tops' && basis === 'garment' && chest.length) for (const field of ['waist', 'hip']) {
+      const body = Number(profile[field]);
+      if (body > 0 && (row[field] == null || row[field] === '')) {
+        const check = { field, body, chart: String(row.chest), via: 'chest', ...judge(field, body, chest, 'chest') };
+        if (check.fit === 'tight') { check.note = field === 'waist' ? 'Tight at the stomach' : 'Tight at the hips'; checks.push(check); }
       }
-      const distance = body < lo ? lo - body : body > hi ? body - hi : 0;
-      const over = body > hi; // the shopper is bigger than the size (or wants it longer)
-      // Smooth drop-off: a near miss loses a little, a size far off loses almost everything, and the order stays meaningful.
-      const score = Math.round(100 * Math.exp(-distance / (over ? 6 : 14)));
-      details.push({ field, body, chart: String(row[field]), score, distance: +distance.toFixed(1), fit: distance === 0 ? 'ok' : over ? 'tight' : 'loose', note: severity(field, distance, over) });
     }
     if (!details.length) return { size: row.size, score: null, label: 'Not enough data', details, confidence: 'Low' };
     const primary = details.filter(d => required.includes(d.field));
     // The measurements that decide whether it goes on count double.
     const weight = d => required.includes(d.field) ? 2 : 1;
     const average = details.reduce((sum, d) => sum + d.score * weight(d), 0) / details.reduce((sum, d) => sum + weight(d), 0);
-    const weakest = Math.min(...(primary.length ? primary : details).map(d => d.score));
-    const score = Math.round(Math.min(average, weakest + 12));
+    const weakest = Math.min(...[...(primary.length ? primary : details), ...checks].map(d => d.score));
+    // No estimate is perfect, and one compared measurement can't support "excellent": the scale tops out at 85 for one,
+    // 90 for two and 95 for three or more. Scaling (not clamping) keeps near misses ranked below the best size.
+    const ceiling = Math.min(95, 80 + 5 * details.length);
+    const score = Math.round(Math.min(average, weakest + 12) * ceiling / 100);
     // Confidence follows what was compared: the main width plus one more measurement is a full read for a top or bottom.
     const main = details.some(d => d.field === (category === 'bottoms' ? 'waist' : 'chest'));
     const confidence = main && details.length >= 2 ? 'High' : main ? 'Moderate' : 'Low';
-    return { size: row.size, score, label: fitLabel(score), details, confidence, gap: (primary.length ? primary : details).reduce((sum, d) => sum + d.distance, 0) };
+    return { size: row.size, score, label: fitLabel(score), details: [...details, ...checks], confidence, gap: [...(primary.length ? primary : details), ...checks].reduce((sum, d) => sum + d.distance, 0) };
   // Equal scores far from the shopper still rank by how far off they are.
   }).sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || (a.gap ?? 0) - (b.gap ?? 0));
 }
@@ -135,15 +156,14 @@ export function analyseChart(chart, { category = 'tops', gender = null, profile 
   const ease = mapped.length >= 2 ? median(mapped.map(([v, s]) => width(v) - s)) : null;
   const ranges = chart.filter(r => isRange(r[main])).length >= Math.max(1, lows.length / 2);
   // Evidence, strongest first. Without any, a chart is taken as garment measurements.
-  let basis = 'garment', reason = 'Size charts usually measure the garment itself.', evidence = false;
+  let basis = 'garment', reason = 'size charts usually measure the garment itself', evidence = false;
   const found = (b, why) => { basis = b; reason = why; evidence = true; };
   if (flat) found('garment', 'the widths are about half a body, so they are measured laid flat (doubled here)');
   else if (ease !== null && ease >= 8) found('garment', 'every size is bigger than a typical body of that size');
   else if (body !== null && lows.length >= 2 && lows.every(v => v >= body + 15)) found('garment', 'every size is at least 15 cm bigger than your body');
   else if (BODY_WORDS.test(text) && !GARMENT_WORDS.test(text)) found('body', 'the chart says it lists body sizes');
   else if (ranges) found('body', 'its sizes are ranges, which is how body sizes are given');
-  // Trouser waists are cut to the body, so only a top's chest can show that a chart lists bodies.
-  else if (category === 'tops' && ease !== null && ease <= 3) found('body', 'its numbers match typical body sizes for those labels');
+  // Numbers close to typical bodies prove nothing: many tees are cut only a few cm over the body in larger sizes.
   else if (GARMENT_WORDS.test(text)) found('garment', 'the chart says it measures the garment');
   // The shopper's own choice wins unless the numbers contradict it: a 132 cm chest on a size S is never a body.
   let overrode = false;

@@ -762,3 +762,7 @@ body.page-hidden * {
     padding:9px 10px
   }
 }
+.input-warning {
+  border-left:2px solid var(--orchid);
+  padding-left:10px
+}
