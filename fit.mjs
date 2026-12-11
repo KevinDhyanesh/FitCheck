@@ -91,24 +91,76 @@ export function cutNote(results, category = 'tops') {
 export function missingMeasurements(profile, chart) {
   return fields.filter(f => !(Number(profile[f]) > 0) && chart.some(r => r[f] != null && r[f] !== ''));
 }
-// A chart read with the wrong basis (body sizes taken as garment sizes, or the reverse) still produces scores,
-// just confidently wrong ones. If the other reading fits clearly better, offer to switch.
-export function basisCheck(profile, chart, options = {}) {
-  const basis = options.basis === 'body' ? 'body' : 'garment', other = basis === 'body' ? 'garment' : 'body';
-  const best = b => scoreSizes(profile, chart, { ...options, basis: b }).find(r => r.score !== null);
-  const now = best(basis), alt = best(other);
-  if (!now || !alt || now.score >= 70 || alt.score < 75 || alt.score - now.score < 15) return null;
-  return { basis: other, size: alt.size, score: alt.score };
+
+// ---- One model for every garment -------------------------------------------------------------
+// Typical body measurements (cm) for each size label. Used only to judge what a chart's numbers are,
+// never to pick the shopper's size: that always comes from the shopper's own measurements.
+const LETTER = { XXS: 0, XS: 1, S: 2, M: 3, L: 4, XL: 5, XXL: 6, XXXL: 7, XXXXL: 8 };
+const BODY = {
+  men: { chest: [81, 86, 91, 97, 104, 112, 119, 127, 135], waist: [66, 71, 76, 81, 89, 97, 107, 117, 127], hip: [81, 86, 91, 97, 104, 112, 119, 127, 135] },
+  women: { chest: [76, 81, 86, 91, 99, 107, 117, 127, 137], waist: [58, 61, 66, 71, 79, 86, 97, 107, 117], hip: [84, 86, 91, 97, 104, 112, 122, 132, 142] }
+};
+export function standardBody(label, field, gender) {
+  const v = String(label || '').toUpperCase().replace(/\s+/g, '').replace(/^([2-5])XL$/, (_, n) => 'X'.repeat(+n) + 'L');
+  // Trouser sizes such as 30, 32, 34 are the waist in inches.
+  if (/^\d{2}$/.test(v) && field === 'waist' && +v >= 24 && +v <= 48) return +v * 2.54;
+  const i = LETTER[v];
+  return i === undefined ? null : BODY[gender === 'women' ? 'women' : 'men'][field]?.[i] ?? null;
 }
-// Width ranges such as "86-91" are how body ("to fit") charts are printed; finished-garment charts give one number.
-export function looksLikeBodyChart(chart) {
-  const widths = chart.flatMap(r => ['chest', 'waist', 'hip'].map(f => r[f])).filter(v => v != null && v !== '');
-  return widths.length > 0 && widths.filter(v => /\d\s*[-–]\s*\d/.test(String(v))).length >= widths.length / 2;
+const firstNumber = value => Number(String(value ?? '').match(/\d+(?:\.\d+)?/)?.[0]) || null;
+const median = values => { const v = [...values].sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : null; };
+const isRange = value => /\d\s*[-–]\s*\d/.test(String(value ?? ''));
+// Words that say what a chart measures, or how a piece is cut.
+const BODY_WORDS = /\bbody\s*(?:size|measure)|\bto\s*fit\b|\bfits?\s+(?:chest|bust|waist)/i;
+const GARMENT_WORDS = /\bgarment\b|\bproduct\s*measure|\blaid\s*flat\b|\bpit[ -]?to[ -]?pit\b/i;
+export function cutFromWords(text) {
+  if (/oversi[sz]ed|\bboxy\b|drop[- ]?shoulder/i.test(text)) return 'oversized';
+  if (/\brelaxed\b|\bloose\b|\bbaggy\b/i.test(text)) return 'relaxed';
+  if (/\bslim\b|\bskinny\b|\bfitted\b|\bmuscle\b/i.test(text)) return 'close';
+  if (/\bregular\b|\bclassic\b|\bstraight\b/i.test(text)) return 'regular';
+  return null;
 }
-// No body has a chest (or waist) 15 cm bigger than the shopper's in every size of a chart: such a chart lists
-// the garment itself, whatever it was labelled. Returns 'garment' then, otherwise null.
-export function garmentByShape(profile, chart, category = 'tops') {
-  const field = category === 'bottoms' ? 'waist' : 'chest', body = Number(profile[field]);
-  const lows = chart.map(r => Number(String(r[field] ?? '').match(/\d+(?:\.\d+)?/)?.[0])).filter(v => v > 0);
-  return body > 0 && lows.length >= 2 && lows.every(v => v >= body + 15) ? 'garment' : null;
+
+// Decide what a chart's numbers are: garment (the default) or body sizes, whether widths are laid flat
+// (half the way round), and how the piece is cut. The same rules apply to any shirt, tee, hoodie, jacket or trousers.
+export function analyseChart(chart, { category = 'tops', gender = null, profile = {}, text = '', title = '', chosen = null } = {}) {
+  const main = category === 'bottoms' ? 'waist' : 'chest';
+  const body = Number(profile[main]) > 0 ? Number(profile[main]) : null;
+  const lows = chart.map(r => firstNumber(r[main])).filter(Boolean);
+  // How far each size sits above a typical body of that size.
+  const mapped = chart.map(r => [firstNumber(r[main]), standardBody(r.size, main, gender)]).filter(([v, s]) => v && s);
+  const ratio = mapped.length >= 2 ? median(mapped.map(([v, s]) => v / s)) : null;
+  const flat = (ratio !== null && ratio < 0.7) || (ratio === null && body !== null && lows.length >= 2 && lows.every(v => v <= body * 0.65));
+  const width = v => flat ? v * 2 : v;
+  const ease = mapped.length >= 2 ? median(mapped.map(([v, s]) => width(v) - s)) : null;
+  const ranges = chart.filter(r => isRange(r[main])).length >= Math.max(1, lows.length / 2);
+  // Evidence, strongest first. Without any, a chart is taken as garment measurements.
+  let basis = 'garment', reason = 'Size charts usually measure the garment itself.', evidence = false;
+  const found = (b, why) => { basis = b; reason = why; evidence = true; };
+  if (flat) found('garment', 'the widths are about half a body, so they are measured laid flat (doubled here)');
+  else if (ease !== null && ease >= 8) found('garment', 'every size is bigger than a typical body of that size');
+  else if (body !== null && lows.length >= 2 && lows.every(v => v >= body + 15)) found('garment', 'every size is at least 15 cm bigger than your body');
+  else if (BODY_WORDS.test(text) && !GARMENT_WORDS.test(text)) found('body', 'the chart says it lists body sizes');
+  else if (ranges) found('body', 'its sizes are ranges, which is how body sizes are given');
+  // Trouser waists are cut to the body, so only a top's chest can show that a chart lists bodies.
+  else if (category === 'tops' && ease !== null && ease <= 3) found('body', 'its numbers match typical body sizes for those labels');
+  else if (GARMENT_WORDS.test(text)) found('garment', 'the chart says it measures the garment');
+  // The shopper's own choice wins unless the numbers contradict it: a 132 cm chest on a size S is never a body.
+  let overrode = false;
+  if (chosen === 'body' || chosen === 'garment') {
+    if (evidence && chosen !== basis) overrode = true;
+    else if (!evidence) { basis = chosen; reason = 'you chose it'; }
+  }
+  let cut = cutFromWords(title), cutReason = cut ? 'from the product name' : '';
+  if (!cut && basis === 'garment' && category === 'tops' && ease !== null && ease >= 22) { cut = 'oversized'; cutReason = 'from its measurements'; }
+  return { basis, reason, evidence, overrode, flat, cut, cutReason, ease };
+}
+// Widths measured laid flat are half the way round.
+export function doubleFlat(chart) {
+  return chart.map(r => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, ['chest', 'waist', 'hip'].includes(k) && v != null && v !== '' ? String(v).split(/\s*[-–]\s*/).map(n => +(Number(n) * 2).toFixed(1)).join('-') : v])));
+}
+// A piece cut looser than the shopper's choice is scored for its own cut: an oversized sweatshirt cannot be
+// worn close-fitting, so every size failing a close fit says nothing useful.
+export function effectiveFit(preference, cut) {
+  return cut && PREFERENCES.indexOf(cut) > PREFERENCES.indexOf(preference) ? cut : preference;
 }

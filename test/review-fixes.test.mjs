@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scoreSizes, basisCheck, looksLikeBodyChart, severity, cutNote } from '../fit.mjs';
+import { scoreSizes, analyseChart, severity, cutNote } from '../fit.mjs';
 import { extractProduct, chartBasis } from '../extract.mjs';
 import { chartContext } from '../public/chart-ocr.mjs';
 
@@ -46,16 +46,9 @@ test('cut notes still work from the new fit directions', () => {
   assert.equal(cutNote(scoreSizes({ chest: 98 }, chart)), 'oversized');
 });
 
-test('a body chart taken as a garment chart prompts a switch, and a good reading does not', () => {
-  const single = sizes.map((size, i) => ({ size, chest: String(81 + 5 * i) }));
-  assert.deepEqual(basisCheck({ chest: 113 }, single, { basis: 'garment' }), { basis: 'body', size: 'XXXL', score: 100 });
-  assert.equal(basisCheck({ chest: 113 }, single, { basis: 'body' }), null);
-  assert.equal(basisCheck({ chest: 100 }, [{ size: 'M', chest: 106 }, { size: 'L', chest: 112 }], { basis: 'garment' }), null);
-});
-
-test('width ranges suggest a body chart; single numbers do not', () => {
-  assert.equal(looksLikeBodyChart(hoodie), true);
-  assert.equal(looksLikeBodyChart([{ size: 'M', chest: '106' }, { size: 'L', chest: '112' }]), false);
+test('width ranges are read as body sizes; single garment-like numbers are not', () => {
+  assert.equal(analyseChart(hoodie).basis, 'body');
+  assert.equal(analyseChart([{ size: 'M', chest: '106' }, { size: 'L', chest: '112' }]).basis, 'garment');
 });
 
 test('a chart only states its basis when its words say so', () => {
