@@ -36,6 +36,14 @@ function toRows(text) {
   // Keep a leading tab: it is an empty first header cell (charts often leave the size header blank).
   return text.split(/\r?\n/).filter(r => r.trim()).map(r => r.replace(/^ +| +$/g, '').split(/\t|\s*\|\s*|\s*,\s*|\s*;\s*|\s{2,}/).map(clean));
 }
+function metricCopy(body, cols, units) {
+  const median = j => { const v = body.map(r => numbersIn(r[j] || '')[0]).filter(n => n > 0).sort((a, b) => a - b); return v[Math.floor(v.length / 2)]; };
+  const m = cols.map(median);
+  for (const a in cols) for (const b in cols) {
+    if (m[a] && m[b] && m[a] / m[b] > 2.3 && m[a] / m[b] < 2.8) { units[cols[a]] = 'cm'; return cols[a]; }
+  }
+  return undefined;
+}
 export function parseChart(text, unit = 'cm') {
   let rows = toRows(text);
   // Some brand charts put sizes across the top and measurement names down the side.
@@ -61,7 +69,8 @@ export function parseChart(text, unit = 'cm') {
     const cols = keys.map((k, j) => k === field ? j : -1).filter(j => j >= 0 && units[j] !== 'both');
     keys.forEach((k, j) => { if (k === field && units[j] === 'both') keys[j] = null; });
     if (cols.length > 1) {
-      const keep = cols.find(j => units[j] === 'cm') ?? cols[0];
+      // With no readable unit on either copy, values about 2.54 times larger are the centimetre copy.
+      const keep = cols.find(j => units[j] === 'cm' && headerUnit(head[j])) ?? metricCopy(rows.slice(i + 1), cols, units) ?? cols.find(j => units[j] === 'cm') ?? cols[0];
       cols.forEach(j => { if (j !== keep) keys[j] = null; });
     }
   }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scoreSizes } from '../fit.mjs';
+import { scoreSizes, cutNote } from '../fit.mjs';
 import { parseChart, extractProduct } from '../extract.mjs';
 test('a balanced top outranks a tight top', () => {
   const r = scoreSizes({chest:100,shoulder:44,length:71},[{size:'S',chest:98,shoulder:42,length:68},{size:'M',chest:106,shoulder:46,length:71}]);
@@ -37,4 +37,11 @@ test('close scores between neighbouring sizes are reported smaller first', () =>
 });
 test('missing measurements lists only fields the chart can use', () => {
   assert.deepEqual(missingMeasurements({chest:100}, [{size:'M',chest:106,shoulder:45,length:''}]), ['shoulder']);
+});
+test('a chart where every size is roomier than the shopper is called out as an oversized cut', () => {
+  const chart = [{ size: 'XS', chest: '117', length: '63' }, { size: 'S', chest: '122', length: '66' }, { size: 'M', chest: '127', length: '69' }];
+  const results = scoreSizes({ chest: 98, length: 70 }, chart);
+  assert.equal(results[0].size, 'XS');
+  assert.equal(cutNote(results), 'oversized');
+  assert.equal(cutNote(scoreSizes({ chest: 112 }, chart)), null);
 });
