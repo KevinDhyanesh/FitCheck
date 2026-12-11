@@ -11,7 +11,7 @@ const hoodie = sizes.map((size, i) => ({ size, chest: `${((32 + 2 * i) * 2.54).t
 test('a body-size chart read as body sizes recommends the size whose range holds the chest', () => {
   const [best] = scoreSizes({ chest: 108 }, hoodie, { basis: 'body' });
   assert.equal(best.size, 'XXL');
-  assert.ok(best.score >= 90);
+  assert.equal(best.score, 85, 'one measurement compared is capped at 85');
 });
 
 test('sizes far off no longer share one flat score: the ranking follows how far off they are', () => {

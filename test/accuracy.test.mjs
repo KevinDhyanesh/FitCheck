@@ -37,7 +37,7 @@ test('a bottoms chart is preferred for bottoms and a tops chart for tops', () =>
 test('single-number body charts fit halfway to the neighbouring sizes', () => {
   const chart = [{ size: 'S', chest: 86 }, { size: 'M', chest: 91 }, { size: 'L', chest: 96 }];
   const results = scoreSizes({ chest: 89 }, chart, { basis: 'body' });
-  assert.equal(results[0].size, 'M'); assert.equal(results[0].score, 100);
-  assert.ok(results.find(r => r.size === 'S').score < 100);
+  assert.equal(results[0].size, 'M'); assert.equal(results[0].score, 85); // one measurement compared: capped at 85
+  assert.ok(results.find(r => r.size === 'S').score < 85);
   assert.equal(scoreSizes({ chest: 97 }, chart, { basis: 'body' })[0].size, 'L');
 });
