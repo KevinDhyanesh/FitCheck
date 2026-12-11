@@ -1,5 +1,6 @@
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { existsSync, readFileSync } from 'node:fs';
 import { lookup } from 'node:dns/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { get as httpsGet } from 'node:https';
@@ -19,6 +20,10 @@ const ASSETS = {
   '/models/ocr-rec.onnx': [modules + 'paddle-ocr-onnx-models/models/en_PP-OCRv4_rec.onnx', 'application/octet-stream'],
   '/models/ocr-keys.txt': [root + 'models/en_dict.txt', 'text/plain; charset=utf-8']
 };
+export const VERSION = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version;
+// The reader's files come from `npm install`; a fresh download or an update without it has none.
+export const readerInstalled = () => Object.values(ASSETS).every(([file]) => existsSync(file));
+export const READER_MISSING = 'The chart reader is not installed. Close Fitcheck, then start it with Start Fitcheck.cmd (or run npm install in the Fitcheck folder) and reload this page.';
 function publicAddress(address) {
   if (address.includes(':')) return false; // IPv4-only fetch validation, including mapped-address protection.
   const p = address.split('.').map(Number);
@@ -107,7 +112,7 @@ export async function handleRequest(req, res) {
     // pointing its own domain at 127.0.0.1 (DNS rebinding) to use this server.
     const hostname = String(req.headers.host || '').replace(/:\d+$/, '').toLowerCase();
     if (!['127.0.0.1', 'localhost', '[::1]'].includes(hostname)) return json(403, { error: 'Open Fitcheck at http://127.0.0.1 on this computer.' });
-    if (req.method === 'GET' && req.url === '/api/health') return json(200, { ok: true });
+    if (req.method === 'GET' && req.url === '/api/health') return json(200, { ok: true, version: VERSION, reader: readerInstalled() });
     if (req.method === 'POST' && ['/api/import','/api/check','/api/parse','/api/chart-image'].includes(req.url)) {
       if (req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) return json(403, { error: 'Cross-origin request rejected.' });
       let raw = ''; for await (const chunk of req) { raw += chunk; if (raw.length > 60000) return json(413, { error: 'Input is too large.' }); }
@@ -130,6 +135,7 @@ export async function handleRequest(req, res) {
     const path = req.url?.split('?')[0];
     const asset = ASSETS[path];
     if (asset) {
+      if (!existsSync(asset[0])) return json(503, { error: READER_MISSING });
       // The on-device reader's runtime and models are large and never change for an installed version.
       res.writeHead(200, { 'Cache-Control': 'public, max-age=604800', 'Content-Type': asset[1], 'X-Content-Type-Options': 'nosniff' });
       return res.end(await readFile(asset[0]));
@@ -140,5 +146,6 @@ export async function handleRequest(req, res) {
   } catch (e) { json(400, { error: /proxy|tunnel|ECONN|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|fetch failed/i.test(e.message || '') ? 'Could not connect to the store. Check the server internet connection, or upload a size-chart photo. Your existing chart is kept.' : e.message || 'Something went wrong.' }); }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  if (!readerInstalled()) console.warn(READER_MISSING);
   http.createServer(handleRequest).listen(Number(process.env.PORT) || 3000, '127.0.0.1', () => console.log(`Fitcheck is ready at http://127.0.0.1:${Number(process.env.PORT) || 3000}`));
 }
