@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { scoreSizes, cutNote } from '../fit.mjs';
 import { parseChart, extractProduct } from '../extract.mjs';
 test('a balanced top outranks a tight top', () => {
-  const r = scoreSizes({chest:100,shoulder:44,length:71},[{size:'S',chest:98,shoulder:42,length:68},{size:'M',chest:106,shoulder:46,length:71}]);
+  // 6 cm of room at the chest is a close fit.
+  const r = scoreSizes({chest:100,shoulder:44,length:71},[{size:'S',chest:98,shoulder:42,length:68},{size:'M',chest:106,shoulder:46,length:71}],{preference:'close'});
   assert.equal(r[0].size,'M'); assert.equal(r[0].label,'Excellent fit'); assert.ok(r[1].score < 55);
 });
 test('body ranges and garment ease use separate interpretations', () => {

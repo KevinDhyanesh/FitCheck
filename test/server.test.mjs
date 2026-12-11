@@ -17,7 +17,7 @@ test('homepage serves the application', async () => {
 test('chart parsing and fit comparison work through request handlers', async () => {
   const parsed=await request('/api/parse',{text:'Size,Chest,Shoulder,Length\nM,106,46,71',unit:'cm'});
   const {chart}=JSON.parse(parsed.payload);
-  const r=await request('/api/check',{profile:{chest:100,shoulder:44,length:71},chart,category:'tops',basis:'garment',preference:'regular'});
+  const r=await request('/api/check',{profile:{chest:100,shoulder:44,length:71},chart,category:'tops',basis:'garment',preference:'close'});
   assert.equal(r.status,200); assert.equal(JSON.parse(r.payload).results[0].label,'Excellent fit');
 });
 test('rejects private product URLs before making an outbound request', async () => {
