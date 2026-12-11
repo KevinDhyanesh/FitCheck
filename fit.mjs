@@ -50,6 +50,16 @@ export function betweenSizes(results, chart, margin = 8) {
   const order = size => chart.findIndex(r => r.size === size);
   return order(a.size) < order(b.size) ? { smaller: a.size, larger: b.size } : { smaller: b.size, larger: a.size };
 }
+// When every size is roomier (or tighter) than the shopper at the chest or waist, the low score comes from
+// the cut itself, not a misread: say so, and name the size to pick anyway.
+export function cutNote(results, category = 'tops') {
+  const field = category === 'bottoms' ? 'waist' : 'chest';
+  const widths = results.filter(r => r.score !== null).map(r => r.details.find(d => d.field === field));
+  if (widths.length < 2 || widths.some(d => !d)) return null;
+  if (widths.every(d => d.note === 'May feel loose')) return 'oversized';
+  if (widths.every(d => d.note === 'May feel tight')) return 'undersized';
+  return null;
+}
 // Measurements the chart lists but the shopper has not entered yet.
 export function missingMeasurements(profile, chart) {
   return fields.filter(f => !(Number(profile[f]) > 0) && chart.some(r => r[f] != null && r[f] !== ''));
