@@ -1,0 +1,107 @@
+{
+ "dual-unit-dark.png": {
+  "chart": [
+   {
+    "size": "XS",
+    "chest": "117",
+    "length": "63"
+   },
+   {
+    "size": "S",
+    "chest": "122",
+    "length": "66"
+   },
+   {
+    "size": "M",
+    "chest": "127",
+    "length": "69"
+   },
+   {
+    "size": "L",
+    "chest": "132",
+    "length": "71"
+   },
+   {
+    "size": "XL",
+    "chest": "137",
+    "length": "74"
+   },
+   {
+    "size": "XXL",
+    "chest": "142",
+    "length": "76"
+   }
+  ],
+  "unit": "cm"
+ },
+ "dual-unit-dark-small.png": {
+  "chart": [
+   {
+    "size": "XS",
+    "chest": "117",
+    "length": "63"
+   },
+   {
+    "size": "S",
+    "chest": "122",
+    "length": "66"
+   },
+   {
+    "size": "M",
+    "chest": "127",
+    "length": "69"
+   },
+   {
+    "size": "L",
+    "chest": "132",
+    "length": "71"
+   },
+   {
+    "size": "XL",
+    "chest": "137",
+    "length": "74"
+   },
+   {
+    "size": "XXL",
+    "chest": "142",
+    "length": "76"
+   }
+  ],
+  "unit": "cm"
+ },
+ "dual-unit-dark-jpeg.jpg": {
+  "chart": [
+   {
+    "size": "XS",
+    "chest": "117",
+    "length": "63"
+   },
+   {
+    "size": "S",
+    "chest": "122",
+    "length": "66"
+   },
+   {
+    "size": "M",
+    "chest": "127",
+    "length": "69"
+   },
+   {
+    "size": "L",
+    "chest": "132",
+    "length": "71"
+   },
+   {
+    "size": "XL",
+    "chest": "137",
+    "length": "74"
+   },
+   {
+    "size": "XXL",
+    "chest": "142",
+    "length": "76"
+   }
+  ],
+  "unit": "cm"
+ }
+}

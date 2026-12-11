@@ -63,15 +63,40 @@ function paddedCrop(source, box) {
   return canvas.getContext('2d').getImageData(x0, y0, x1 - x0, y1 - y0);
 }
 
+const span = box => { const xs = box.map(p => p[0]), ys = box.map(p => p[1]); return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }; };
+const rectBox = ({ x0, x1, y0, y1 }) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+
+// On noisy or tightly spaced charts the detector sometimes joins a column's cells from two or three rows
+// into one tall box. Such a box is cut at the text lines found elsewhere in the picture and each part read.
+function splitTallBoxes(found) {
+  const heights = found.map(f => span(f.box)).map(r => r.y1 - r.y0).sort((a, b) => a - b);
+  const line = heights[Math.floor(heights.length / 2)] || 0;
+  if (!line) return found;
+  const centres = found.map(f => span(f.box)).filter(r => r.y1 - r.y0 <= line * 1.4).map(r => (r.y0 + r.y1) / 2).sort((a, b) => a - b);
+  const lines = [];
+  for (const c of centres) { const last = lines.at(-1); if (last && c - last.c < line * 0.5) { last.n++; last.c += (c - last.c) / last.n; } else lines.push({ c, n: 1 }); }
+  const out = [];
+  for (const f of found) {
+    const r = span(f.box);
+    const inside = lines.filter(l => l.n >= 2 && l.c > r.y0 && l.c < r.y1);
+    // A box that covers one text line but bleeds into the next (JPEG noise, row rules) is cut back to that line.
+    if (r.y1 - r.y0 > line * 1.7 && inside.length >= 1) {
+      for (const l of inside) out.push({ box: rectBox({ x0: r.x0, x1: r.x1, y0: Math.max(r.y0, l.c - line * 0.6), y1: Math.min(r.y1, l.c + line * 0.6) }), split: true });
+    } else out.push(f);
+  }
+  return out;
+}
+
 async function readBoxes(reader, data) {
-  const found = await reader.det(data);
-  const read = await reader.rec(found);
+  const found = splitTallBoxes(await reader.det(data));
+  const whole = found.filter(f => !f.split);
+  const read = await reader.rec(whole);
   const byBox = new Map(read.map(r => [r.box, r]));
   const results = [];
   for (const item of found) {
     let result = byBox.get(item.box);
-    if (!result || result.text.length <= 1) {
-      const [retry] = await reader.rec([{ ...item, img: paddedCrop(data, item.box) }]);
+    if (item.split || !result || result.text.length <= 1) {
+      const [retry] = await reader.rec([{ ...item, img: paddedCrop(data, item.box), style: item.style || { bg: [255, 255, 255], text: [0, 0, 0] } }]);
       if (retry?.text && (!result || retry.mean >= result.mean || !result.text)) result = retry;
     }
     if (result?.text) results.push({ text: result.text.normalize('NFKC'), mean: result.mean, box: item.box });
