@@ -1,4 +1,4 @@
-// Fitcheck studio: the step flow, the page's motion and the 3D fitting model.
+// DripCheck studio: the step flow, the page's motion and the 3D fitting model.
 // Presentation only. Everything that reads charts, keeps measurements or scores sizes stays in app.js and fit.mjs;
 // this file only watches the elements app.js already updates.
 const $ = s => document.querySelector(s);

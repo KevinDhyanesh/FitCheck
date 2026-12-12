@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="public/brand-mark.svg" alt="Fitcheck logo" width="88" height="88" />
+<img src="public/brand-mark.svg" alt="DripCheck logo" width="88" height="88" />
 
-# Fitcheck
+# DripCheck
 
 **Stop guessing. Start fitting.**
 
@@ -19,13 +19,13 @@ A digital fitting studio that compares your measurements with a brand’s size c
 </div>
 
 > [!NOTE]
-> Fitcheck provides **rule-based fit estimates**, not a guarantee of comfort or sizing accuracy. Size charts are read by a deep-learning text recogniser (PaddleOCR) that runs inside your browser: no account, no key, nothing uploaded.
+> DripCheck provides **rule-based fit estimates**, not a guarantee of comfort or sizing accuracy. Size charts are read by a deep-learning text recogniser (PaddleOCR) that runs inside your browser: no account, no key, nothing uploaded.
 
 ---
 
 ## 📸 Screenshots
 
-![Fitcheck studio on desktop](docs/screenshots/studio.png)
+![DripCheck studio on desktop](docs/screenshots/studio.png)
 
 <table>
 <tr>
@@ -34,7 +34,7 @@ A digital fitting studio that compares your measurements with a brand’s size c
 </tr>
 </table>
 
-<p align="center"><img src="docs/screenshots/mobile.png" alt="Fitcheck on a phone" width="300" /><br><sub><b>Mobile.</b> The same studio on a phone.</sub></p>
+<p align="center"><img src="docs/screenshots/mobile.png" alt="DripCheck on a phone" width="300" /><br><sub><b>Mobile.</b> The same studio on a phone.</sub></p>
 
 ---
 
@@ -51,7 +51,7 @@ Enter body measurements in centimetres or inches. Choose close, regular or relax
 <td width="33%" valign="top">
 
 ### 📷 Read a size chart
-Upload a chart photo or screenshot. An on-device PaddleOCR model finds every piece of text, Fitcheck rebuilds the table from where each piece sits, and cells it is unsure of are read again on their own.
+Upload a chart photo or screenshot. An on-device PaddleOCR model finds every piece of text, DripCheck rebuilds the table from where each piece sits, and cells it is unsure of are read again on their own.
 
 </td>
 <td width="33%" valign="top">
@@ -65,7 +65,7 @@ An open specification-sheet layout, oversized type and a garment illustration wi
 <td valign="top">
 
 ### 🔗 Import a product
-Paste a public HTTPS product link. Fitcheck reads HTML size tables, follows the store's size-guide page, and reads size-chart pictures on the page with the same on-device reader. Failed imports keep your existing chart intact.
+Paste a public HTTPS product link. DripCheck reads HTML size tables, follows the store's size-guide page, and reads size-chart pictures on the page with the same on-device reader. Failed imports keep your existing chart intact.
 
 </td>
 <td valign="top">
@@ -155,7 +155,7 @@ flowchart TD
 |---|---|
 | Interface | Semantic HTML, CSS and vanilla JavaScript modules |
 | Runtime | Node.js 22+ and built-in HTTP, HTTPS and DNS modules |
-| Recognition | PaddleOCR PP-OCRv4 models (text detection + English recognition) run with ONNX Runtime Web through esearch-ocr, all served by Fitcheck itself |
+| Recognition | PaddleOCR PP-OCRv4 models (text detection + English recognition) run with ONNX Runtime Web through esearch-ocr, all served by DripCheck itself |
 | Image preparation | Browser Canvas and ImageBitmap APIs |
 | Persistence | Browser local storage |
 | Testing | Built-in Node.js test runner and assertions |
@@ -183,11 +183,11 @@ Open **http://127.0.0.1:3000/**. Keep the server terminal open while using the a
 
 The size-chart reader runs entirely in your browser with a PaddleOCR deep-learning model, so it needs no account, key or internet connection once installed, and the same picture always gives the same result. The first read loads the model (a few seconds); later reads take about 2 to 5 seconds.
 
-Run `npm install` once after downloading or updating Fitcheck (the Windows launcher does this for you).
+Run `npm install` once after downloading or updating DripCheck (the Windows launcher does this for you).
 
 ### Windows quick start
 
-Double-click **[`Start Fitcheck.cmd`](Start%20Fitcheck.cmd)** in the downloaded project folder. It starts the server and opens the browser when ready. If Fitcheck is already running and responds to its health check, the launcher reuses it.
+Double-click **[`Start Fitcheck.cmd`](Start%20Fitcheck.cmd)** in the downloaded project folder. It starts the server and opens the browser when ready. If DripCheck is already running and responds to its health check, the launcher reuses it.
 
 In PowerShell, you can also run:
 
@@ -196,7 +196,7 @@ npm.cmd start
 ```
 
 > [!IMPORTANT]
-> Closing the server terminal stops product-link imports. A page that is already open may still display the interface and run photo comparisons. Start Fitcheck again before importing another link.
+> Closing the server terminal stops product-link imports. A page that is already open may still display the interface and run photo comparisons. Start DripCheck again before importing another link.
 
 <details>
 <summary><b>Use a different port</b></summary>
@@ -217,10 +217,10 @@ Open the address printed by the server. The default port is 3000.
 |---|---|
 | **Cannot reach its server / connection refused** | Run the launcher or `npm.cmd start` in the project folder. Keep that terminal open, then reload the app. |
 | **PowerShell blocks npm.ps1** | Use `npm.cmd start` or `node server.mjs`. |
-| **Port already in use** | Reuse the running Fitcheck instance, stop the conflicting application, or choose another port. |
+| **Port already in use** | Reuse the running DripCheck instance, stop the conflicting application, or choose another port. |
 | **Store unavailable / request timed out** | Check the server’s internet connection. Some retailer pages block automated access or load charts with JavaScript; upload the chart photo instead. |
-| **An older Fitcheck is still running** | After updating, close every old Fitcheck command window (or end *Node.js JavaScript Runtime* in Task Manager), then start Fitcheck again. |
-| **Chart reader is not installed** | Start Fitcheck with the launcher or `npm.cmd start`; both install the reader when it is missing. Or run `npm.cmd install` in the folder. |
+| **An older DripCheck is still running** | After updating, close every old DripCheck command window (or end *Node.js JavaScript Runtime* in Task Manager), then start DripCheck again. |
+| **Chart reader is not installed** | Start DripCheck with the launcher or `npm.cmd start`; both install the reader when it is missing. Or run `npm.cmd install` in the folder. |
 | **Chart rows could not be read reliably** | Use a larger screenshot cropped to one chart. Keep headers, units and all size rows visible. |
 | **Chart unit is uncertain** | Confirm inches or centimetres using the unit-choice buttons. |
 
@@ -230,7 +230,7 @@ Open the address printed by the server. The default port is 3000.
 
 ## 🌐 Hosting online (Render)
 
-Fitcheck runs on Render's free web service with the included `render.yaml`:
+DripCheck runs on Render's free web service with the included `render.yaml`:
 
 1. Sign in at [render.com](https://render.com) with GitHub and allow access to this repository.
 2. Choose **New → Blueprint**, pick this repository and apply. Render builds with `npm ci --omit=dev` and starts `node server.mjs`.

@@ -10,11 +10,11 @@ export async function requestApi(route, data, fetcher = fetch, timeout = 20000) 
   } catch (error) {
     throw new Error(error.name === 'TimeoutError'
       ? 'The store request timed out. Try again or upload its size-chart photo.'
-      : local() ? 'Fitcheck cannot reach its server. Run npm.cmd start in the Fitcheck folder and reload this page.' : 'Fitcheck could not be reached. Check your connection and try again.');
+      : local() ? 'DripCheck cannot reach its server. Run npm.cmd start in the FitCheck folder and reload this page.' : 'DripCheck could not be reached. Check your connection and try again.');
   }
   let result;
   try { result = await response.json(); }
-  catch { throw new Error(local() ? 'This page is not connected to the Fitcheck API. Open the address shown by npm.cmd start.' : `Fitcheck had a problem (${response.status}). Try again in a moment.`); }
+  catch { throw new Error(local() ? 'This page is not connected to the DripCheck API. Open the address shown by npm.cmd start.' : `DripCheck had a problem (${response.status}). Try again in a moment.`); }
   if (!response.ok) throw new Error(result.error || `Request failed (${response.status}). Try again or upload a chart photo.`);
   return result;
 }
