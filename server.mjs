@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { lookup } from 'node:dns/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { get as httpsGet } from 'node:https';
-import { gunzipSync, inflateSync, brotliDecompressSync } from 'node:zlib';
+import { gunzipSync, gzipSync, inflateSync, brotliDecompressSync } from 'node:zlib';
 import { extractProduct, parseChart, sizeGuideLinks } from './extract.mjs';
 import { scoreSizes } from './fit.mjs';
 
@@ -54,6 +54,12 @@ const SECURITY_HEADERS = {
 };
 export const VERSION = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version;
 // The reader's files come from `npm install`; a fresh download or an update without it has none.
+// The 3D fitting stage: three.js from `npm install`. Kept apart from ASSETS so a missing copy never blocks the chart reader.
+const VENDOR = {
+  '/vendor/three/three.module.js': modules + 'three/build/three.module.js',
+  '/vendor/three/three.core.js': modules + 'three/build/three.core.js'
+};
+const gzipped = new Map();
 export const readerInstalled = () => Object.values(ASSETS).every(([file]) => existsSync(file));
 export const READER_MISSING = hosted() ? 'The chart reader is unavailable right now. Try again later, or paste a product link.' : 'The chart reader is not installed. Close Fitcheck, then start it with Start Fitcheck.cmd (or run npm install in the Fitcheck folder) and reload this page.';
 function publicAddress(address) {
@@ -169,7 +175,7 @@ export async function handleRequest(req, res) {
       return json(200, { results: scoreSizes(body.profile, body.chart, body) });
     }
     if (req.method !== 'GET') return json(405, { error: 'Method not allowed' });
-    const files = { '/api-client.mjs': ['api-client.mjs','text/javascript'], '/photo-table.mjs': ['photo-table.mjs','text/javascript'], '/chart-ocr.mjs': ['chart-ocr.mjs','text/javascript'], '/ocr-engine.mjs': ['ocr-engine.mjs','text/javascript'], '/fit.mjs': ['../fit.mjs','text/javascript'], '/extract.mjs': ['../extract.mjs','text/javascript'], '/brand-mark.svg': ['brand-mark.svg','image/svg+xml'], '/': ['index.html','text/html'], '/app.js': ['app.js','text/javascript'], '/style.css': ['style.css','text/css'] };
+    const files = { '/api-client.mjs': ['api-client.mjs','text/javascript'], '/photo-table.mjs': ['photo-table.mjs','text/javascript'], '/chart-ocr.mjs': ['chart-ocr.mjs','text/javascript'], '/ocr-engine.mjs': ['ocr-engine.mjs','text/javascript'], '/fit.mjs': ['../fit.mjs','text/javascript'], '/extract.mjs': ['../extract.mjs','text/javascript'], '/brand-mark.svg': ['brand-mark.svg','image/svg+xml'], '/': ['index.html','text/html'], '/app.js': ['app.js','text/javascript'], '/style.css': ['style.css','text/css'], '/studio.js': ['studio.js','text/javascript'], '/studio-3d.js': ['studio-3d.js','text/javascript'] };
     const path = req.url?.split('?')[0];
     const asset = ASSETS[path];
     if (asset) {
@@ -177,6 +183,19 @@ export async function handleRequest(req, res) {
       // The on-device reader's runtime and models are large and never change for an installed version.
       head(200, { 'Cache-Control': 'public, max-age=604800', 'Content-Type': asset[1] });
       return res.end(await readFile(asset[0]));
+    }
+    if (VENDOR[path]) {
+      if (!existsSync(VENDOR[path])) return json(404, { error: 'Not found' });
+      // About 2 MB as shipped: compress once and keep it, since it never changes for an installed version.
+      const gzip = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+      if (gzip && !gzipped.has(path)) gzipped.set(path, gzipSync(await readFile(VENDOR[path])));
+      head(200, { 'Cache-Control': 'public, max-age=604800', 'Content-Type': 'text/javascript; charset=utf-8', 'Vary': 'Accept-Encoding', ...(gzip ? { 'Content-Encoding': 'gzip' } : {}) });
+      return res.end(gzip ? gzipped.get(path) : await readFile(VENDOR[path]));
+    }
+    // Self-hosted typefaces: any .woff2 dropped into public/fonts, by a plain file name only.
+    if (/^\/fonts\/[a-z0-9-]+\.woff2$/.test(path || '') && existsSync(root + path.slice(1))) {
+      head(200, { 'Cache-Control': 'public, max-age=604800', 'Content-Type': 'font/woff2' });
+      return res.end(await readFile(root + path.slice(1)));
     }
     const file = files[path];
     if (!file) return json(404, { error: 'Not found' });
