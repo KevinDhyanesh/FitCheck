@@ -1,6 +1,7 @@
 // DripCheck studio: the step flow, the page's motion and the 3D fitting model.
 // Presentation only. Everything that reads charts, keeps measurements or scores sizes stays in app.js and fit.mjs;
 // this file only watches the elements app.js already updates.
+import { garmentType, isBottom } from '/garment-type.mjs';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -88,26 +89,45 @@ const order = ['tee', 'hoodie', 'shirt', 'sweatshirt', 'trousers'];
 const pieceNames = { tee: 'Tee', hoodie: 'Hoodie', shirt: 'Shirt', sweatshirt: 'Sweatshirt', trousers: 'Pants' };
 const tops = order.slice(0, 4);
 let heroPiece = 0, topType = 'tee', reading = null;
-// While the hero is pinned, scrolling walks through the five pieces.
-function heroScroll() {
-  const box = document.querySelector('.hero').getBoundingClientRect(), travel = box.height - innerHeight;
-  const p = travel > 0 ? Math.min(1, Math.max(0, -box.top / travel)) : 0;
-  $('#wardrobe-bar').style.width = `${p * 100}%`;
-  const index = Math.min(order.length - 1, Math.floor(p * order.length));
+// The piece the imported product turned out to be. Once there is one, the hero and the lab both wear it.
+let productPiece = null;
+const scrollCue = $('.scroll-cue'), cueText = scrollCue.textContent;
+function heroWear(index) {
   if (index === heroPiece) return;
   heroPiece = index;
   $('#wardrobe-num').textContent = String(index + 1).padStart(2, '0');
   $$('.wardrobe li').forEach((li, i) => li.classList.toggle('on', i === index));
   stage?.showHero(order[index]);
 }
+// While the hero is pinned, scrolling walks through the five pieces, until a product link says which one it is.
+function heroScroll() {
+  const box = document.querySelector('.hero').getBoundingClientRect(), travel = box.height - innerHeight;
+  const p = travel > 0 ? Math.min(1, Math.max(0, -box.top / travel)) : 0;
+  $('#wardrobe-bar').style.width = `${productPiece ? 100 : p * 100}%`;
+  heroWear(productPiece ? order.indexOf(productPiece) : Math.min(order.length - 1, Math.floor(p * order.length)));
+}
 const category = () => $('[data-category].active')?.dataset.category || 'tops';
-const piece = () => category() === 'tops' ? topType : 'trousers';
+const piece = () => productPiece || (category() === 'tops' ? topType : 'trousers');
 function showPiece() {
   $('#stage-model').textContent = pieceNames[piece()];
   $('#swap-piece').hidden = category() !== 'tops';
   stage?.show(piece());
 }
-$('#swap-piece').addEventListener('click', () => { topType = tops[(tops.indexOf(topType) + 1) % tops.length]; showPiece(); });
+$('#swap-piece').addEventListener('click', () => { topType = tops[(tops.indexOf(productPiece || topType) + 1) % tops.length]; wear(null); });
+// Dress both models as the product: a hoodie link puts a hoodie in the hero and in the lab.
+function wear(type) {
+  productPiece = type;
+  if (type && !isBottom(type)) topType = type;
+  scrollCue.textContent = type ? `Your piece: ${pieceNames[type]}` : cueText;
+  $('.wardrobe').classList.toggle('worn', !!type);
+  heroScroll(); showPiece();
+}
+document.addEventListener('dripcheck:product', ({ detail }) => {
+  const type = detail ? garmentType(detail) : null;
+  if (type === productPiece) return;
+  wear(type);
+  if (type && isBottom(type) !== (category() === 'bottoms')) $('#stage-caption').textContent = `This looks like ${isBottom(type) ? 'pants' : 'a top'}. Switch Clothing to ${isBottom(type) ? 'Bottoms' : 'Tops'} so the fit uses your ${isBottom(type) ? 'waist' : 'chest'}.`;
+});
 // While a product link or chart picture is being read, the model tries on every piece in turn.
 const busy = () => $('#read-chart-photo').disabled || $('#import').disabled;
 const readingWatch = new MutationObserver(() => {
@@ -140,7 +160,8 @@ const guides = {
 const idle = 'Drag to turn. Pick a field to see where to measure.';
 $('#profile-form').addEventListener('focusin', e => { if (!guides[e.target.id]) return; $('#stage-caption').textContent = guides[e.target.id]; stage?.focusField(e.target.id); });
 $('#profile-form').addEventListener('focusout', () => { $('#stage-caption').textContent = idle; stage?.focusField(null); });
-$('#categories').addEventListener('click', () => setTimeout(showPiece));
+// Picking the other clothing group by hand means the product's piece no longer applies.
+$('#categories').addEventListener('click', () => setTimeout(() => { if ($('#stage-caption').textContent.startsWith('This looks like')) $('#stage-caption').textContent = idle; if (productPiece && isBottom(productPiece) !== (category() === 'bottoms')) wear(null); else showPiece(); }));
 showPiece();
 
 /* ---------------- 3D ---------------- */
@@ -162,4 +183,6 @@ later(async () => {
   stage = makeStudio(THREE, { hero: $('#hero3d'), stage: $('#stage3d'), model: piece(), reducedMotion });
   stage.setStep(current + 1);
   if (heroPiece) stage.showHero(order[heroPiece]);
+  // In case a product was read before three.js finished loading.
+  stage.show(piece());
 });

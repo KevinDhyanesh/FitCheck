@@ -74,6 +74,8 @@ img{max-width:100%}
 .wardrobe-bar{display:block;width:min(340px,60vw);height:3px;border-radius:3px;background:rgba(255,255,255,.3);overflow:hidden}
 .wardrobe-bar i{display:block;height:100%;width:0;background:#fff}
 .scroll-cue{font-size:10px;letter-spacing:.14em;opacity:.75;animation:cue 2.4s ease-in-out infinite}
+.wardrobe.worn .scroll-cue{display:block;animation:none;opacity:1;color:#fff}
+.wardrobe.worn li:not(.on){opacity:.25}
 @keyframes cue{50%{transform:translateY(4px)}}
 .hero-stage{position:absolute;right:1vw;top:7vh;width:min(54vw,780px);height:80vh;z-index:1;touch-action:pan-y}
 .hero-stage canvas,.stage-view canvas{position:absolute;inset:0;width:100%!important;height:100%!important;display:block}
