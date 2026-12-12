@@ -25,16 +25,16 @@ A digital fitting studio that compares your measurements with a brand’s size c
 
 ## 📸 Screenshots
 
-![DripCheck studio on desktop](docs/screenshots/studio.png)
+![DripCheck hero: the liquid wordmark and a 3D tee](docs/screenshots/studio.jpg)
 
 <table>
 <tr>
-<td width="62%" valign="top"><img src="docs/screenshots/results.png" alt="Fit score, closest size and size breakdown" /><br><sub><b>Results.</b> Fit score, closest size and a per-size breakdown.</sub></td>
-<td width="38%" valign="top"><img src="docs/screenshots/chart.png" alt="Product link, chart upload and filters" /><br><sub><b>The piece.</b> Paste a product link or upload a size-chart photo.</sub></td>
+<td width="50%" valign="top"><img src="docs/screenshots/hoodie.jpg" alt="Scrolling the hero turns the tee into a hoodie" /><br><sub><b>Scroll story.</b> The 3D piece melts from tee to hoodie, shirt, sweatshirt and pants as you scroll.</sub></td>
+<td width="50%" valign="top"><img src="docs/screenshots/results.jpg" alt="Closest size, fit score and size breakdown" /><br><sub><b>Your size.</b> The closest size, a fit score and every size side by side.</sub></td>
 </tr>
 </table>
 
-<p align="center"><img src="docs/screenshots/mobile.png" alt="DripCheck on a phone" width="300" /><br><sub><b>Mobile.</b> The same studio on a phone.</sub></p>
+<p align="center"><img src="docs/screenshots/mobile.jpg" alt="DripCheck on a phone" width="260" />&nbsp;&nbsp;<img src="docs/screenshots/chart.jpg" alt="Product link and size chart upload on a phone" width="260" /><br><sub><b>Mobile.</b> The studio and the size-chart drop on a phone.</sub></p>
 
 ---
 
@@ -172,8 +172,8 @@ There is no frontend framework, database or API key. `npm install` fetches the r
 **Requirement:** Node.js 22 or newer.
 
 ```bash
-git clone https://github.com/KevinDhyanesh/FitCheck.git
-cd FitCheck
+git clone https://github.com/KevinDhyanesh/DripCheck.git
+cd DripCheck
 npm start
 ```
 
