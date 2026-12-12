@@ -1,8 +1,202 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#eeebdf"><link rel="icon" href="/brand-mark.svg"><title>Fitcheck — The fitting studio</title><link rel="stylesheet" href="/style.css"></head><body>
-<header><a class="logo" href="/" aria-label="Fitcheck home"><img src="/brand-mark.svg" width="40" height="40" alt=""><strong>fitcheck.</strong></a><span class="mono mast-note">THE DIGITAL FITTING STUDIO / 01</span><button class="text-button" id="clear">Clear my data</button></header>
-<main><section class="intro"><p class="mono">LESS GUESSWORK. BETTER CLOTHES.</p><h1>STOP GUESSING.<br><span>START FITTING.</span></h1><div class="intro-bottom"><p>A size label doesn’t know you.<br>Let’s find the one that does.</p><a class="primary" href="#studio">Find my fit <span aria-hidden="true">↘</span></a><span class="mono intro-note">YOUR BODY. YOUR PREFERENCE.<br>NO UNIVERSAL SIZE.</span></div></section>
-<div class="studio-heading" id="studio"><span class="mono">FITTING ROOM</span><span class="mono">01 / MEASURE &nbsp; 02 / MATCH &nbsp; 03 / FIT</span></div>
-<div class="workspace"><section class="profile" aria-label="Your measurements"><div class="section-heading"><span class="mono">01</span><h2>Your specs.</h2></div><p class="muted" id="required-note">Chest is required for tops. Everything else refines the estimate.</p><div class="unit-row"><span class="mono">UNITS</span><div class="segmented" id="units"><button type="button" data-unit="cm" class="active" aria-pressed="true">cm</button><button type="button" data-unit="in" aria-pressed="false">in</button></div></div><form id="profile-form"><div class="measure-grid" id="measurements"></div><p class="help input-warning" id="input-warning" role="status" hidden></p><details class="measurement-help"><summary>How to measure <span>+</span></summary><p>Measure around your chest, waist and hips. Measure shoulders across your back. Use a favourite garment for length and inseam.</p></details><fieldset><legend>How do you like it?</legend><div class="fit-options"><label><input type="radio" name="preference" value="close"><span>Close</span></label><label><input type="radio" name="preference" value="regular" checked><span>Regular</span></label><label><input type="radio" name="preference" value="relaxed"><span>Relaxed</span></label><label><input type="radio" name="preference" value="oversized"><span>Oversized</span></label></div></fieldset><button class="secondary full" type="submit" id="save">Save measurements <span>↗</span></button><p class="save-note" id="save-note">Saved on this browser only.</p></form></section>
-<section class="garment-stage" aria-label="Illustrative garment"><div class="garment-meta mono"><span>STUDY / 001</span><span>MATTE COTTON</span></div><div class="garment-object" id="garment-object"><svg viewBox="0 0 420 440" role="img" aria-label="Illustrative cotton T-shirt with measurement guides"><path d="M144 53 83 79 27 164 98 209 123 174 114 377Q210 398 306 377L297 174 322 209 393 164 337 79 276 53Q210 86 144 53Z" fill="#b6b1a3" stroke="#22231d" stroke-width="2"/><path d="m144 53-21 121-9 203q96 21 192 0l-9-203-21-121q-66 45-132 0" fill="#cbc6b8"/><path d="M144 53q66 57 132 0l-9 25q-57 48-114 0Z" fill="#8c897f" stroke="#22231d"/><path d="m83 79 40 95m214-95-40 95M34 154l64 42m224 0 64-42M117 362q93 20 186 0" fill="none" stroke="#6c6b61" stroke-width="2"/><path d="m145 109-11 235m137-235 16 235M166 326q46-13 84 0" fill="none" stroke="#b1ad9f" stroke-width="5"/><rect x="189" y="91" width="42" height="24" fill="#eeebdf"/><text x="210" y="107" text-anchor="middle" font-size="9" font-family="monospace">FC / 01</text><g class="guide" data-guide="chest"><path d="M111 192h198"/><text x="210" y="180">CHEST</text></g><g class="guide" data-guide="waist"><path d="M117 285h186"/><text x="210" y="273">WAIST</text></g><g class="guide" data-guide="hip"><path d="M115 343h190"/><text x="210" y="331">HIPS</text></g><g class="guide" data-guide="shoulder"><path d="M111 102h198"/><text x="210" y="90">SHOULDERS</text></g><g class="guide" data-guide="length"><path d="M242 102v276"/><text x="281" y="240">LENGTH</text></g></svg></div><p id="guide-caption" class="mono">FOCUS A MEASUREMENT TO SEE ITS GUIDE</p><div class="scene-controls"><button id="rotate-left" aria-label="Rotate garment left">↶</button><button id="reset-garment">Reset view</button><button id="rotate-right" aria-label="Rotate garment right">↷</button></div><p class="scene-note">Illustration only. Not a body or cloth simulation.</p></section>
-<section class="product"><div class="section-heading"><span class="mono">02</span><h2>The piece.</h2></div><div class="chart-controls"><div><span class="filter-label">Gender</span><div class="tabs" id="gender-filter"><button data-gender="women" class="active" aria-pressed="true">Women</button><button data-gender="men" aria-pressed="false">Men</button></div></div><div><span class="filter-label">Clothing</span><div class="tabs" id="categories"><button data-category="tops" class="active" aria-pressed="true">Tops</button><button data-category="bottoms" aria-pressed="false">Bottoms</button></div></div></div><form id="import-form"><label for="url">Product link</label><div class="url-box"><input id="url" type="url" placeholder="https://store.com/your-piece" required><button type="submit" class="secondary" id="import">Read link ↗</button></div></form><p class="or mono">OR USE THE BRAND’S SIZE CHART</p><form id="chart-photo-form" class="chart-photo-form"><div class="label-top mono"><span>SIZE SPECIFICATION</span><span>↑ ATTACH HERE</span></div><label for="chart-photo" class="upload-title">Bring your<br>chart to the fitting.</label><div class="photo-controls"><input id="chart-photo" type="file" accept="image/png,image/jpeg,image/webp" required><button type="submit" class="primary" id="read-chart-photo">Read chart ↗</button><button type="button" class="text-button" id="remove-chart-photo" hidden>Remove photo</button></div><p class="help">Choose or drop one PNG, JPG or WebP. Maximum 10 MB.</p><img id="chart-photo-preview" alt="Selected size chart" hidden><div class="scan-loader" aria-hidden="true"><span></span></div><p id="photo-status" role="status" aria-live="polite"></p><div id="photo-unit-choice" hidden><p>Which unit does this chart use?</p><div class="tabs"><button type="button" data-photo-unit="in">Inches</button><button type="button" data-photo-unit="cm">Centimetres</button></div></div></form><div id="status" role="status" aria-live="polite"></div><div id="product-summary" hidden><p class="mono" id="brand"></p><h3 id="product-title"></h3><p class="help" id="product-meta" hidden></p><img id="product-image" class="product-image" alt="Product" referrerpolicy="no-referrer" hidden><a id="source-link" target="_blank" rel="noreferrer">View product ↗</a></div><div id="empty" class="empty"><span class="mono">AWAITING YOUR PIECE</span><p>Your fit starts with a real size chart.</p></div><div id="chart-details" hidden><div class="chart-editor"><div class="reference-picker"><label for="reference-range">General sizing reference<select id="reference-range"><option value="women">Women's chart</option><option value="men">Men's chart</option></select></label><button type="button" class="secondary" id="load-reference">Use reference chart</button><p class="help">From your supplied image. Uses the selected Tops / Bottoms category. General body-size reference only; a product's own chart is more reliable.</p></div><p class="help">Paste a table copied from the store. Include a Size column and measurement headers, such as Chest, Shoulder, Waist or Hip. Separate columns with tabs or commas.</p><label for="chart-text">Size chart</label><textarea id="chart-text" rows="5" placeholder="Size, Chest, Shoulder, Length&#10;S, 100, 43, 68&#10;M, 106, 45, 71&#10;L, 112, 47, 74"></textarea><div class="select-row"><label>Chart unit<select id="chart-unit"><option value="cm">Centimetres (cm)</option><option value="in">Inches (in)</option></select></label><label>What does this chart measure?<select id="basis"><option value="garment">Finished garment</option><option value="body">Body size / to fit</option></select></label></div><p class="help">Use full circumferences for chest, waist and hips. Double any flat / laid-flat widths before entering. Choose “Body size” for charts listing the bodies a size is designed to fit.</p><button class="secondary" id="apply-chart" type="button">Use this chart →</button></div></div><div id="chart-preview"></div><fieldset id="basis-choice" class="basis-choice" hidden><legend>What does this chart measure?</legend><div class="segmented"><button type="button" data-basis="body" aria-pressed="false">Body measurements</button><button type="button" data-basis="garment" aria-pressed="false">The garment itself</button></div><p class="help" id="basis-help"></p></fieldset>
-<button id="demo" hidden>Example</button><button class="primary full" id="calculate" type="button" hidden>Find my fit ↗</button></section></div><section id="results" role="region" aria-label="Your fit result" tabindex="-1" hidden></section><footer><span class="logo"><strong>fitcheck.</strong></span><p>Good clothes. Better decisions.<br>Estimates depend on chart quality, cut, fabric and personal comfort.</p><span class="mono">MEASUREMENTS OVER LABELS.</span></footer></main><script type="module" src="/app.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b49ad">
+<link rel="icon" href="/brand-mark.svg">
+<link rel="preload" href="/fonts/chicle.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
+<title>Fitcheck — size by the numbers</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<!-- Liquid gloss for the display type: melt the letter edges, round them like poured ink, then light them. -->
+<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
+  <filter id="liquid-xl" x="-10%" y="-20%" width="120%" height="160%" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency="0.009 0.016" numOctaves="2" seed="4" result="noise"/>
+    <feDisplacementMap in="SourceGraphic" in2="noise" scale="14" result="moved"/>
+    <feGaussianBlur in="moved" stdDeviation="7" result="soft"/>
+    <feColorMatrix in="soft" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 28 -12" result="goo"/>
+    <feGaussianBlur in="goo" stdDeviation="4" result="height"/>
+    <feSpecularLighting in="height" surfaceScale="12" specularConstant="1.4" specularExponent="44" lighting-color="#fff" result="shine"><feDistantLight azimuth="235" elevation="28"/></feSpecularLighting>
+    <feComposite in="shine" in2="goo" operator="in" result="gloss"/>
+    <feComposite in="goo" in2="gloss" operator="arithmetic" k2="1" k3="0.9"/>
+  </filter>
+  <filter id="liquid-l" x="-10%" y="-20%" width="120%" height="160%" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency="0.02 0.03" numOctaves="2" seed="7" result="noise"/>
+    <feDisplacementMap in="SourceGraphic" in2="noise" scale="5" result="moved"/>
+    <feGaussianBlur in="moved" stdDeviation="2.6" result="soft"/>
+    <feColorMatrix in="soft" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -10" result="goo"/>
+    <feGaussianBlur in="goo" stdDeviation="1.8" result="height"/>
+    <feSpecularLighting in="height" surfaceScale="6" specularConstant="1.3" specularExponent="40" lighting-color="#fff" result="shine"><feDistantLight azimuth="235" elevation="30"/></feSpecularLighting>
+    <feComposite in="shine" in2="goo" operator="in" result="gloss"/>
+    <feComposite in="goo" in2="gloss" operator="arithmetic" k2="1" k3="0.85"/>
+  </filter>
+  <filter id="liquid-s" x="-10%" y="-20%" width="120%" height="160%" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency="0.03 0.045" numOctaves="2" seed="7" result="noise"/>
+    <feDisplacementMap in="SourceGraphic" in2="noise" scale="3" result="moved"/>
+    <feGaussianBlur in="moved" stdDeviation="1.5" result="soft"/>
+    <feColorMatrix in="soft" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -8" result="goo"/>
+    <feGaussianBlur in="goo" stdDeviation="1.1" result="height"/>
+    <feSpecularLighting in="height" surfaceScale="4" specularConstant="1.2" specularExponent="36" lighting-color="#fff" result="shine"><feDistantLight azimuth="235" elevation="30"/></feSpecularLighting>
+    <feComposite in="shine" in2="goo" operator="in" result="gloss"/>
+    <feComposite in="goo" in2="gloss" operator="arithmetic" k2="1" k3="0.8"/>
+  </filter>
+</svg>
+
+<header class="topbar">
+  <a class="brand" href="/" aria-label="Fitcheck home"><span class="barcode" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="wide">fitcheck</span></a>
+  <nav class="topnav" aria-label="Sections"><a class="wide" href="#lab">The fit lab</a><a class="wide" href="#how">How it reads</a></nav>
+  <button class="link-button wide" id="clear" type="button">Clear my data</button>
+</header>
+
+<main>
+<section class="hero" aria-labelledby="hero-title">
+  <div class="hero-badge" aria-hidden="true"><span class="ring">3</span><span class="dot wide">Step<br>fit</span></div>
+  <div class="hero-stage" id="hero3d" aria-hidden="true">
+    <svg class="stage-fallback" viewBox="0 0 420 440"><path d="M144 53 83 79 27 164 98 209 123 174 114 377Q210 398 306 377L297 174 322 209 393 164 337 79 276 53Q210 86 144 53Z"/></svg>
+  </div>
+  <div class="hero-copy">
+    <p class="wide eyebrow">Size by the numbers</p>
+    <h1 id="hero-title" class="display display-xl wordmark"><span class="pour">f</span><span class="pour">i</span><span class="pour">t</span><span class="pour">c</span><span class="pour">h</span><span class="pour">e</span><span class="pour">c</span><span class="pour">k</span><span class="drip d1" aria-hidden="true"></span><span class="drip d2" aria-hidden="true"></span><span class="drip d3" aria-hidden="true"></span><span class="drip d4" aria-hidden="true"></span><span class="blob b1" aria-hidden="true"></span><span class="blob b2" aria-hidden="true"></span><span class="blob b3" aria-hidden="true"></span></h1>
+    <div class="hero-row">
+      <p class="lede">A size label doesn’t know you. Pour in your measurements and the brand’s own size chart, and Fitcheck works out the size that actually fits.</p>
+      <a class="btn btn-ink" href="#lab" id="start">Start fitting <span aria-hidden="true">→</span></a>
+    </div>
+  </div>
+  <div class="rule-row">
+    <p><b class="wide">Liquid fit studio</b> <span>By Fitcheck</span></p>
+    <p class="wide small"><span class="plus" aria-hidden="true">+</span> Measurements stay on this browser</p>
+  </div>
+</section>
+
+<section class="lab" id="lab" aria-labelledby="lab-title">
+  <div class="lab-head">
+    <h2 id="lab-title" class="wide lab-title">The fit <span class="outline">lab</span></h2>
+    <p class="lab-sub">Three steps, nothing to sign up for. Your measurements are scored right here in your browser.</p>
+  </div>
+
+  <div class="lab-grid">
+    <aside class="stage" aria-label="3D fitting model">
+      <div class="stage-view" id="stage3d" tabindex="0" aria-describedby="stage-caption">
+        <svg class="stage-fallback" viewBox="0 0 420 440" aria-hidden="true"><path d="M144 53 83 79 27 164 98 209 123 174 114 377Q210 398 306 377L297 174 322 209 393 164 337 79 276 53Q210 86 144 53Z"/></svg>
+        <span class="stage-tag wide" id="stage-model">Tee</span>
+      </div>
+      <p class="stage-caption wide" id="stage-caption" aria-live="polite">Drag to turn. Pick a field to see where to measure.</p>
+      <div class="stage-controls">
+        <button type="button" class="icon-btn" id="turn-left" aria-label="Turn model left">↶</button>
+        <button type="button" class="chip-btn wide" id="turn-reset">Reset view</button>
+        <button type="button" class="icon-btn" id="turn-right" aria-label="Turn model right">↷</button>
+      </div>
+      <p class="stage-note">Illustration only. Measure yourself, not the model.</p>
+    </aside>
+
+    <div class="flow">
+      <div class="steps" role="tablist" aria-label="Fitting steps">
+        <span class="steps-blob" aria-hidden="true"></span>
+        <button type="button" role="tab" id="tab-1" aria-controls="step-1" aria-selected="true" class="step-tab"><span class="step-num">01</span><span class="wide">You</span></button>
+        <button type="button" role="tab" id="tab-2" aria-controls="step-2" aria-selected="false" tabindex="-1" class="step-tab"><span class="step-num">02</span><span class="wide">The piece</span></button>
+        <button type="button" role="tab" id="tab-3" aria-controls="step-3" aria-selected="false" tabindex="-1" class="step-tab"><span class="step-num">03</span><span class="wide">Your size</span></button>
+      </div>
+
+      <section class="panel" id="step-1" role="tabpanel" aria-labelledby="tab-1">
+        <div class="panel-head">
+          <h3 class="display display-l">your body</h3>
+          <div class="unit-row"><span class="wide label">Units</span><div class="toggle" id="units"><button type="button" data-unit="cm" class="active" aria-pressed="true">cm</button><button type="button" data-unit="in" aria-pressed="false">in</button></div></div>
+        </div>
+        <p class="note" id="required-note">Chest is required for tops. Everything else refines the estimate.</p>
+        <form id="profile-form">
+          <div class="measure-grid" id="measurements"></div>
+          <p class="warn" id="input-warning" role="status" hidden></p>
+          <details class="howto"><summary class="wide">How to measure <span aria-hidden="true">+</span></summary><p>Measure around your chest, waist and hips. Measure shoulders across your back. Use a favourite garment for length and inseam.</p></details>
+          <fieldset class="viscosity">
+            <legend class="wide label">How do you like it?</legend>
+            <div class="fit-options">
+              <label><input type="radio" name="preference" value="close"><span><i class="v v1" aria-hidden="true"></i>Close</span></label>
+              <label><input type="radio" name="preference" value="regular" checked><span><i class="v v2" aria-hidden="true"></i>Regular</span></label>
+              <label><input type="radio" name="preference" value="relaxed"><span><i class="v v3" aria-hidden="true"></i>Relaxed</span></label>
+              <label><input type="radio" name="preference" value="oversized"><span><i class="v v4" aria-hidden="true"></i>Oversized</span></label>
+            </div>
+          </fieldset>
+          <div class="form-actions">
+            <button class="btn btn-ghost" type="submit" id="save">Save measurements</button>
+            <button class="btn btn-ink" type="button" data-go="2">Next: the piece <span aria-hidden="true">→</span></button>
+          </div>
+          <p class="note small" id="save-note">Saved on this browser only.</p>
+        </form>
+      </section>
+
+      <section class="panel" id="step-2" role="tabpanel" aria-labelledby="tab-2" hidden>
+        <div class="panel-head">
+          <h3 class="display display-l">the piece</h3>
+          <div class="filters">
+            <div><span class="wide label">Gender</span><div class="toggle" id="gender-filter"><button type="button" data-gender="women" class="active" aria-pressed="true">Women</button><button type="button" data-gender="men" aria-pressed="false">Men</button></div></div>
+            <div><span class="wide label">Clothing</span><div class="toggle" id="categories"><button type="button" data-category="tops" class="active" aria-pressed="true">Tops</button><button type="button" data-category="bottoms" aria-pressed="false">Bottoms</button></div></div>
+          </div>
+        </div>
+
+        <form id="import-form" class="link-form">
+          <label for="url" class="wide label">Product link</label>
+          <div class="link-box"><input id="url" type="url" placeholder="https://store.com/your-piece" required><button type="submit" class="btn btn-ink" id="import">Read link ↗</button></div>
+        </form>
+
+        <p class="or wide" aria-hidden="true"><span>or drop the brand’s size chart</span></p>
+
+        <form id="chart-photo-form" class="puddle">
+          <div class="puddle-blob" aria-hidden="true"></div>
+          <label for="chart-photo" class="puddle-title"><span class="wide">Size chart image</span><b>Drop it in.</b></label>
+          <p class="note small">One PNG, JPG or WebP, up to 10 MB. Read on this device.</p>
+          <div class="puddle-controls"><input id="chart-photo" type="file" accept="image/png,image/jpeg,image/webp" required><button type="submit" class="btn btn-ink" id="read-chart-photo">Read chart</button><button type="button" class="link-button wide" id="remove-chart-photo" hidden>Remove photo</button></div>
+          <img id="chart-photo-preview" alt="Selected size chart" hidden>
+          <div class="scan-loader" aria-hidden="true"><span></span></div>
+          <p id="photo-status" class="status-line" role="status" aria-live="polite"></p>
+          <div id="photo-unit-choice" hidden><p>Which unit does this chart use?</p><div class="toggle"><button type="button" data-photo-unit="in">Inches</button><button type="button" data-photo-unit="cm">Centimetres</button></div></div>
+        </form>
+
+        <div id="status" role="status" aria-live="polite"></div>
+
+        <div id="product-summary" class="product" hidden><img id="product-image" class="product-image" alt="Product" referrerpolicy="no-referrer" hidden><div><p class="wide label" id="brand"></p><h4 id="product-title"></h4><p class="note small" id="product-meta" hidden></p><a id="source-link" class="wide" target="_blank" rel="noreferrer">View product ↗</a></div></div>
+        <div id="empty" class="empty"><span class="wide">Awaiting your piece</span><p>Your fit starts with a real size chart.</p></div>
+
+        <div id="chart-details" hidden><div class="chart-editor"><div class="reference-picker"><label for="reference-range">General sizing reference<select id="reference-range"><option value="women">Women's chart</option><option value="men">Men's chart</option></select></label><button type="button" class="btn btn-ghost" id="load-reference">Use reference chart</button><p class="note small">From your supplied image. Uses the selected Tops / Bottoms category. General body-size reference only; a product's own chart is more reliable.</p></div><p class="note small">Paste a table copied from the store. Include a Size column and measurement headers, such as Chest, Shoulder, Waist or Hip. Separate columns with tabs or commas.</p><label for="chart-text">Size chart</label><textarea id="chart-text" rows="5" placeholder="Size, Chest, Shoulder, Length&#10;S, 100, 43, 68&#10;M, 106, 45, 71&#10;L, 112, 47, 74"></textarea><div class="select-row"><label>Chart unit<select id="chart-unit"><option value="cm">Centimetres (cm)</option><option value="in">Inches (in)</option></select></label><label>What does this chart measure?<select id="basis"><option value="garment">Finished garment</option><option value="body">Body size / to fit</option></select></label></div><p class="note small">Use full circumferences for chest, waist and hips. Double any flat / laid-flat widths before entering. Choose “Body size” for charts listing the bodies a size is designed to fit.</p><button class="btn btn-ghost" id="apply-chart" type="button">Use this chart →</button></div></div>
+
+        <div id="chart-preview"></div>
+        <fieldset id="basis-choice" class="basis-choice" hidden><legend class="wide label">What does this chart measure?</legend><div class="toggle"><button type="button" data-basis="body" aria-pressed="false">Body measurements</button><button type="button" data-basis="garment" aria-pressed="false">The garment itself</button></div><p class="note small" id="basis-help"></p></fieldset>
+        <button id="demo" type="button" hidden>Example</button>
+        <button class="btn btn-ink btn-big" id="calculate" type="button" hidden>Find my fit ↗</button>
+      </section>
+
+      <section class="panel" id="step-3" role="tabpanel" aria-labelledby="tab-3" hidden>
+        <div id="drop-empty" class="drop-empty">
+          <h3 class="display display-l">nothing poured yet</h3>
+          <p>Add your measurements and a size chart, then press Find my fit. Your size lands here.</p>
+          <button type="button" class="btn btn-ink" data-go="2">Back to the piece <span aria-hidden="true">→</span></button>
+        </div>
+        <section id="results" role="region" aria-label="Your fit result" tabindex="-1" hidden></section>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="how" id="how" aria-labelledby="how-title">
+  <h2 id="how-title" class="wide">How it <span class="outline">reads</span></h2>
+  <ol class="how-list">
+    <li><span class="step-num">01</span><b class="wide">Your numbers</b><p>Chest, waist, hips and a few lengths, in cm or inches. Only the field your garment needs is required.</p></li>
+    <li><span class="step-num">02</span><b class="wide">Their chart</b><p>A product link, or a picture of the size guide read on this device. Body charts and garment charts are told apart.</p></li>
+    <li><span class="step-num">03</span><b class="wide">The room</b><p>Each size is scored by the room it leaves for the fit you like, from close to oversized.</p></li>
+  </ol>
+</section>
+</main>
+
+<footer class="footer">
+  <div class="marquee" aria-hidden="true"><div class="marquee-track wide"><span>Measurements over labels</span><span class="outline">Measurements over labels</span><span>Measurements over labels</span><span class="outline">Measurements over labels</span></div></div>
+  <div class="footer-row">
+    <span class="wide">fitcheck</span>
+    <p>Good clothes. Better decisions. Estimates depend on chart quality, cut, fabric and personal comfort.</p>
+  </div>
+</footer>
+<script type="module" src="/app.js"></script>
+<script type="module" src="/studio.js"></script>
+</body>
+</html>
