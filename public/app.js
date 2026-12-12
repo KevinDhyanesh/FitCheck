@@ -88,6 +88,7 @@ function preview() {
   $('#calculate').hidden = !chart.length; $('#basis-choice').hidden = !chart.length; $('#empty').hidden = !!chart.length; invalidate(); analyse();
 }
 function showProduct() {
+  document.dispatchEvent(new CustomEvent('dripcheck:product', { detail: product })); // studio.js dresses the 3D model to match.
   $('#product-summary').hidden = !product; if (!product) return;
   $('#brand').textContent = product.brand; $('#product-title').textContent = product.title;
   const facts = [product.price, product.material, product.fit, product.sizes?.length ? `Sizes: ${product.sizes.join(', ')}` : ''].filter(Boolean);
