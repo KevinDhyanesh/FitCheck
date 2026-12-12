@@ -1,17 +1,17 @@
 // On-device text recognition with PaddleOCR (PP-OCRv4) models run by ONNX Runtime in the browser.
-// Everything is served by Fitcheck itself: no account, no key, nothing leaves this computer.
+// Everything is served by DripCheck itself: no account, no key, nothing leaves this computer.
 let engine = null;
 
-// The page and the server must come from the same install: an older Fitcheck window still running
+// The page and the server must come from the same install: an older DripCheck window still running
 // after an update, or an update without `npm install`, would otherwise fail with a bare "Failed to fetch".
 async function checkServer() {
   // On the web the visitor cannot restart anything: keep the advice to what they can do.
   const local = /^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname);
   let health;
   try { health = await (await fetch('/api/health', { cache: 'no-store' })).json(); }
-  catch { throw new Error(local ? 'Fitcheck cannot reach its server. Start it with Start Fitcheck.cmd and reload this page.' : 'Fitcheck could not be reached. Check your connection and reload this page.'); }
-  if (health.reader === undefined) throw new Error(local ? 'An older Fitcheck is still running. Close every Fitcheck window (the black command windows), start it again with Start Fitcheck.cmd, then reload this page.' : 'Fitcheck was just updated. Reload this page.');
-  if (!health.reader) throw new Error(local ? 'The chart reader is not installed yet. Close Fitcheck, start it with Start Fitcheck.cmd (it installs the reader), then reload this page.' : 'The chart reader is unavailable right now. Try again later, or paste a product link.');
+  catch { throw new Error(local ? 'DripCheck cannot reach its server. Start it with Start Fitcheck.cmd and reload this page.' : 'DripCheck could not be reached. Check your connection and reload this page.'); }
+  if (health.reader === undefined) throw new Error(local ? 'An older DripCheck is still running. Close every DripCheck window (the black command windows), start it again with Start Fitcheck.cmd, then reload this page.' : 'DripCheck was just updated. Reload this page.');
+  if (!health.reader) throw new Error(local ? 'The chart reader is not installed yet. Close DripCheck, start it with Start Fitcheck.cmd (it installs the reader), then reload this page.' : 'The chart reader is unavailable right now. Try again later, or paste a product link.');
 }
 async function create(onStatus) {
   onStatus?.('Loading the on-device chart reader (first time only)…');
@@ -28,7 +28,7 @@ async function create(onStatus) {
   });
 }
 export function loadEngine(onStatus) {
-  engine ||= create(onStatus).catch(error => { engine = null; throw /Fitcheck|chart reader/.test(error.message) ? error : new Error(`The chart reader could not start (${error.message}). ${/^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname) ? 'Close Fitcheck, start it again with Start Fitcheck.cmd and reload this page.' : 'Reload this page and try again.'}`); });
+  engine ||= create(onStatus).catch(error => { engine = null; throw /DripCheck|chart reader/.test(error.message) ? error : new Error(`The chart reader could not start (${error.message}). ${/^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname) ? 'Close DripCheck, start it again with Start Fitcheck.cmd and reload this page.' : 'Reload this page and try again.'}`); });
   return engine;
 }
 
@@ -39,7 +39,7 @@ export function scaleFor(width, height) {
   if (longest > 2600) return 2600 / longest;
   return 1;
 }
-export const UNREADABLE_IMAGE = 'This file is not a picture Fitcheck can open. Take a PNG or JPG screenshot of the size chart and try again.';
+export const UNREADABLE_IMAGE = 'This file is not a picture DripCheck can open. Take a PNG or JPG screenshot of the size chart and try again.';
 export async function imageData(source) {
   const bitmap = await createImageBitmap(source).catch(() => { throw new Error(UNREADABLE_IMAGE); });
   try {
