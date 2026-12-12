@@ -1,4 +1,4 @@
-/* Fitcheck — liquid fit studio.
+/* DripCheck — liquid fit studio.
    Type roles: --display (liquid drip face) only for big headlines and the size result;
    --wide (heavy extended grotesk, caps) for headings, labels and buttons; --text for forms and reading.
    Licensed Dripdrop: put dripdrop.woff2 in public/fonts and change the src of "FC Display" below. */
@@ -59,7 +59,7 @@ img{max-width:100%}
 .topnav a{font-size:11px;letter-spacing:.1em;text-decoration:none;color:#fff;transition:color .4s;position:relative}
 .topnav a::after{content:"";position:absolute;left:0;right:0;bottom:-6px;height:2px;background:currentColor;transform:scaleX(0);transform-origin:left;transition:transform .45s var(--ease-out)}
 .topnav a:hover::after{transform:scaleX(1)}
-.link-button{background:none;border:0;padding:8px 0;font-size:11px;letter-spacing:.1em;text-decoration:underline;text-underline-offset:5px;color:#fff;transition:color .4s}
+.link-button{white-space:nowrap;background:none;border:0;padding:8px 0;font-size:11px;letter-spacing:.1em;text-decoration:underline;text-underline-offset:5px;color:#fff;transition:color .4s}
 
 /* ---------- Hero ---------- */
 .hero{position:relative;height:400svh}
@@ -81,9 +81,9 @@ img{max-width:100%}
 .is-3d .stage-fallback{opacity:0}
 .hero-copy{position:relative;z-index:2;align-self:end;padding-bottom:28px}
 .eyebrow{font-size:12px;letter-spacing:.14em;margin:0 0 10px;color:#fff;text-shadow:0 1px 12px rgba(4,49,138,.35)}
-.wordmark{position:relative;display:inline-block;font-size:clamp(100px,14.5vw,250px);filter:url(#liquid-l);text-transform:lowercase;padding:.04em .08em .2em .02em;margin-left:-.04em}
+.wordmark{position:relative;display:inline-block;font-size:clamp(96px,13vw,228px);filter:url(#liquid-l);text-transform:lowercase;padding:.04em .08em .2em .02em;margin-left:-.04em}
 .pour{display:inline-block;animation:pour 1.2s var(--ease-liquid) both;animation-delay:calc(var(--i,0) * 70ms + 150ms);transform-origin:50% 0}
-.pour:nth-child(1){--i:0}.pour:nth-child(2){--i:1}.pour:nth-child(3){--i:2}.pour:nth-child(4){--i:3}.pour:nth-child(5){--i:4}.pour:nth-child(6){--i:5}.pour:nth-child(7){--i:6}.pour:nth-child(8){--i:7}
+.pour:nth-child(1){--i:0}.pour:nth-child(2){--i:1}.pour:nth-child(3){--i:2}.pour:nth-child(4){--i:3}.pour:nth-child(5){--i:4}.pour:nth-child(6){--i:5}.pour:nth-child(7){--i:6}.pour:nth-child(8){--i:7}.pour:nth-child(9){--i:8}
 @keyframes pour{0%{opacity:0;transform:translateY(-.5em) scale(.9,1.5)}55%{opacity:1;transform:translateY(.04em) scale(1.08,.9)}100%{transform:none}}
 /* Drips and splatter melt into the letters through the same liquid filter. */
 .drip{position:absolute;top:66%;width:.075em;height:.06em;background:var(--ink);border-radius:0 0 .05em .05em;transform-origin:top;animation:drip 7s var(--ease-out) infinite}
@@ -322,6 +322,7 @@ input[type=file]::file-selector-button{margin-right:12px;min-height:46px;padding
 @media (max-width:720px){
   .topbar{padding:14px 5vw;gap:14px}
   .topnav{display:none}
+  .brand{font-size:15px;gap:10px}
   .link-button{margin-left:auto}
   .hero-pin{padding:92px 5vw 22px;min-height:0}
   .wardrobe{top:84px;left:5vw;gap:6px}
@@ -329,7 +330,7 @@ input[type=file]::file-selector-button{margin-right:12px;min-height:46px;padding
   .wardrobe-count b{font-size:30px;vertical-align:-4px}
   .scroll-cue{display:none}
   .hero-stage{position:relative;right:auto;top:auto;width:100%;height:40svh;margin:54px auto -4svh}
-    .wordmark{font-size:23vw;filter:url(#liquid-s)}
+    .wordmark{font-size:21vw;filter:url(#liquid-s)}
   .display-l{filter:url(#liquid-s);font-size:15vw}
   .drop-letter{filter:url(#liquid-l);font-size:34vw}
   .splash{display:none}

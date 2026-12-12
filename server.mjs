@@ -20,7 +20,7 @@ const ASSETS = {
   '/models/ocr-rec.onnx': [modules + 'paddle-ocr-onnx-models/models/en_PP-OCRv4_rec.onnx', 'application/octet-stream'],
   '/models/ocr-keys.txt': [root + 'models/en_dict.txt', 'text/plain; charset=utf-8']
 };
-// Hosting. Run locally, Fitcheck answers only on this computer. Hosted, PUBLIC_HOSTS (comma-separated) names
+// Hosting. Run locally, DripCheck answers only on this computer. Hosted, PUBLIC_HOSTS (comma-separated) names
 // the domains it may be reached at; Render's own address is added automatically.
 const PUBLIC_HOSTS = [...(process.env.PUBLIC_HOSTS || '').split(','), process.env.RENDER_EXTERNAL_HOSTNAME || '']
   .map(h => h.trim().toLowerCase()).filter(Boolean);
@@ -49,7 +49,7 @@ const SECURITY_HEADERS = {
   'Referrer-Policy': 'no-referrer',
   'X-Frame-Options': 'DENY',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
-  // Scripts only from Fitcheck itself; WebAssembly for the chart reader; store product images over HTTPS.
+  // Scripts only from DripCheck itself; WebAssembly for the chart reader; store product images over HTTPS.
   'Content-Security-Policy': "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 };
 export const VERSION = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version;
@@ -61,7 +61,7 @@ const VENDOR = {
 };
 const gzipped = new Map();
 export const readerInstalled = () => Object.values(ASSETS).every(([file]) => existsSync(file));
-export const READER_MISSING = hosted() ? 'The chart reader is unavailable right now. Try again later, or paste a product link.' : 'The chart reader is not installed. Close Fitcheck, then start it with Start Fitcheck.cmd (or run npm install in the Fitcheck folder) and reload this page.';
+export const READER_MISSING = hosted() ? 'The chart reader is unavailable right now. Try again later, or paste a product link.' : 'The chart reader is not installed. Close DripCheck, then start it with Start Fitcheck.cmd (or run npm install in the FitCheck folder) and reload this page.';
 function publicAddress(address) {
   if (address.includes(':')) return false; // IPv4-only fetch validation, including mapped-address protection.
   const p = address.split('.').map(Number);
@@ -95,7 +95,7 @@ export async function safeGet(raw, { accept = 'text/html', type = /text\/html/i,
         if (!type.test(res.headers['content-type'] || '')) { res.resume(); reject(new Error(wrongType)); return; }
         let bytes = 0; const chunks = [];
         res.on('data', c => { bytes += c.length; if (bytes > maxBytes) req.destroy(new Error('This page is too large. Upload a photo of the size chart instead.')); else chunks.push(c); });
-        res.on('end', () => { try { resolve({ body: decompress(Buffer.concat(chunks), res.headers['content-encoding']), contentType: res.headers['content-type'] }); } catch { reject(new Error('The store sent a page Fitcheck could not decode.')); } });
+        res.on('end', () => { try { resolve({ body: decompress(Buffer.concat(chunks), res.headers['content-encoding']), contentType: res.headers['content-type'] }); } catch { reject(new Error('The store sent a page DripCheck could not decode.')); } });
         res.on('error', reject);
       });
       const timer = setTimeout(() => req.destroy(new Error('The store took too long. Upload a photo of the size chart instead.')), 15000);
@@ -150,18 +150,18 @@ export async function handleRequest(req, res) {
   try {
     // Refusing unknown Host names stops a web page from pointing its own domain at this server (DNS rebinding).
     const hostname = String(req.headers.host || '').replace(/:\d+$/, '').toLowerCase();
-    if (!LOCAL_HOSTS.includes(hostname) && !PUBLIC_HOSTS.includes(hostname)) return json(403, { error: hosted() ? 'Unknown address.' : 'Open Fitcheck at http://127.0.0.1 on this computer.' });
+    if (!LOCAL_HOSTS.includes(hostname) && !PUBLIC_HOSTS.includes(hostname)) return json(403, { error: hosted() ? 'Unknown address.' : 'Open DripCheck at http://127.0.0.1 on this computer.' });
     if (req.method === 'GET' && req.url === '/api/health') return json(200, { ok: true, version: VERSION, reader: readerInstalled() });
     if (req.method === 'POST' && ['/api/import','/api/check','/api/parse','/api/chart-image'].includes(req.url)) {
       if (req.headers.origin && ![`http://${req.headers.host}`, `https://${req.headers.host}`].includes(req.headers.origin)) return json(403, { error: 'Cross-origin request rejected.' });
       if (rateLimited(req.url, clientAddress(req))) return json(429, { error: 'Too many requests. Wait a minute and try again.' });
       let raw = ''; for await (const chunk of req) { raw += chunk; if (raw.length > 60000) return json(413, { error: 'Input is too large.' }); }
       let body;
-      try { body = JSON.parse(raw); } catch { return json(400, { error: 'The request was not readable. Reload Fitcheck and try again.' }); }
-      if (!body || typeof body !== 'object') return json(400, { error: 'The request was not readable. Reload Fitcheck and try again.' });
+      try { body = JSON.parse(raw); } catch { return json(400, { error: 'The request was not readable. Reload DripCheck and try again.' }); }
+      if (!body || typeof body !== 'object') return json(400, { error: 'The request was not readable. Reload DripCheck and try again.' });
       const hints = { gender: ['women','men'].includes(body.gender) ? body.gender : undefined, category: ['tops','bottoms'].includes(body.category) ? body.category : undefined };
       if (req.url === '/api/import' || req.url === '/api/chart-image') {
-        if (outbound >= MAX_OUTBOUND) return json(503, { error: 'Fitcheck is busy. Try again in a moment, or upload a photo of the size chart.' });
+        if (outbound >= MAX_OUTBOUND) return json(503, { error: 'DripCheck is busy. Try again in a moment, or upload a photo of the size chart.' });
         outbound++;
         try {
           if (req.url === '/api/import') return json(200, await productPage(body.url, hints));
@@ -209,5 +209,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const bind = process.env.HOST || (hosted() ? '0.0.0.0' : '127.0.0.1'), port = Number(process.env.PORT) || 3000;
   const server = http.createServer(handleRequest);
   server.requestTimeout = 90_000; server.headersTimeout = 20_000;
-  server.listen(port, bind, () => console.log(hosted() ? `Fitcheck is serving ${PUBLIC_HOSTS.join(', ')} on ${bind}:${port}` : `Fitcheck is ready at http://127.0.0.1:${port}`));
+  server.listen(port, bind, () => console.log(hosted() ? `DripCheck is serving ${PUBLIC_HOSTS.join(', ')} on ${bind}:${port}` : `DripCheck is ready at http://127.0.0.1:${port}`));
 }

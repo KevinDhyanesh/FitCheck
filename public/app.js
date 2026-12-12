@@ -181,7 +181,7 @@ $('#calculate').addEventListener('click', async () => {
 
 $('#demo').addEventListener('click', () => {
   referenceCategory = null;
-  product = {title:'Everyday cotton tee — example',brand:'FITCHECK SAMPLE · NOT A LIVE PRODUCT',url:null}; showProduct();
+  product = {title:'Everyday cotton tee — example',brand:'DRIPCHECK SAMPLE · NOT A LIVE PRODUCT',url:null}; showProduct();
   $('#chart-text').value = 'Size,Chest,Shoulder,Length\nS,100,43,68\nM,106,45,71\nL,112,47,74\nXL,118,49,77';
   $('#chart-unit').value = 'cm'; chart = [{size:'S',chest:100,shoulder:43,length:68},{size:'M',chest:106,shoulder:45,length:71},{size:'L',chest:112,shoulder:47,length:74},{size:'XL',chest:118,shoulder:49,length:77}];
   category = 'tops'; document.querySelector('[data-category=tops]').click(); $('#chart-details').open = false; chosenBasis = null; chartCue = ''; preview(); notice('Example chart loaded. Add your measurements, then compare sizes. Your measurements have not been changed.',true);
