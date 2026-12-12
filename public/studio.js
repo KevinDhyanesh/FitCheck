@@ -4,6 +4,7 @@
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let stage = null; // The 3D studio, once three.js has loaded.
 
 /* ---------------- Steps ---------------- */
 const tabs = $$('.step-tab');
@@ -82,11 +83,47 @@ function countUp() {
   requestAnimationFrame(tick);
 }
 
+/* ---------------- Wardrobe ---------------- */
+const order = ['tee', 'hoodie', 'shirt', 'sweatshirt', 'trousers'];
+const pieceNames = { tee: 'Tee', hoodie: 'Hoodie', shirt: 'Shirt', sweatshirt: 'Sweatshirt', trousers: 'Pants' };
+const tops = order.slice(0, 4);
+let heroPiece = 0, topType = 'tee', reading = null;
+// While the hero is pinned, scrolling walks through the five pieces.
+function heroScroll() {
+  const box = document.querySelector('.hero').getBoundingClientRect(), travel = box.height - innerHeight;
+  const p = travel > 0 ? Math.min(1, Math.max(0, -box.top / travel)) : 0;
+  $('#wardrobe-bar').style.width = `${p * 100}%`;
+  const index = Math.min(order.length - 1, Math.floor(p * order.length));
+  if (index === heroPiece) return;
+  heroPiece = index;
+  $('#wardrobe-num').textContent = String(index + 1).padStart(2, '0');
+  $$('.wardrobe li').forEach((li, i) => li.classList.toggle('on', i === index));
+  stage?.showHero(order[index]);
+}
+const category = () => $('[data-category].active')?.dataset.category || 'tops';
+const piece = () => category() === 'tops' ? topType : 'trousers';
+function showPiece() {
+  $('#stage-model').textContent = pieceNames[piece()];
+  $('#swap-piece').hidden = category() !== 'tops';
+  stage?.show(piece());
+}
+$('#swap-piece').addEventListener('click', () => { topType = tops[(tops.indexOf(topType) + 1) % tops.length]; showPiece(); });
+// While a product link or chart picture is being read, the model tries on every piece in turn.
+const busy = () => $('#read-chart-photo').disabled || $('#import').disabled;
+const readingWatch = new MutationObserver(() => {
+  if (busy() && !reading) {
+    let i = order.indexOf(piece());
+    reading = setInterval(() => { i = (i + 1) % order.length; $('#stage-model').textContent = pieceNames[order[i]]; stage?.show(order[i]); }, reducedMotion.matches ? 2000 : 1100);
+  } else if (!busy() && reading) { clearInterval(reading); reading = null; showPiece(); }
+});
+for (const el of [$('#read-chart-photo'), $('#import')]) readingWatch.observe(el, { attributes: true, attributeFilter: ['disabled'] });
+
 /* ---------------- Page motion ---------------- */
 const topbar = $('.topbar');
-const onScroll = () => topbar.classList.toggle('scrolled', scrollY > innerHeight * .55);
+const heroEl = $('.hero');
+const onScroll = () => { topbar.classList.toggle('scrolled', scrollY > heroEl.offsetHeight - 120); heroScroll(); };
 addEventListener('scroll', onScroll, { passive: true }); onScroll();
-new IntersectionObserver(([entry]) => $('.hero').classList.toggle('offscreen', !entry.isIntersecting)).observe($('.hero'));
+new IntersectionObserver(([entry]) => heroEl.classList.toggle('offscreen', !entry.isIntersecting)).observe(heroEl);
 const revealer = new IntersectionObserver(entries => entries.forEach(entry => { if (entry.isIntersecting) { entry.target.classList.add('in'); revealer.unobserve(entry.target); } }), { threshold: .15 });
 $$('.lab-head, .how h2, .how-list li').forEach((el, i) => { el.classList.add('reveal'); el.style.transitionDelay = `${(i % 3) * 90}ms`; revealer.observe(el); });
 
@@ -103,12 +140,11 @@ const guides = {
 const idle = 'Drag to turn. Pick a field to see where to measure.';
 $('#profile-form').addEventListener('focusin', e => { if (!guides[e.target.id]) return; $('#stage-caption').textContent = guides[e.target.id]; stage?.focusField(e.target.id); });
 $('#profile-form').addEventListener('focusout', () => { $('#stage-caption').textContent = idle; stage?.focusField(null); });
-const category = () => $('[data-category].active')?.dataset.category || 'tops';
-$('#categories').addEventListener('click', () => setTimeout(() => { $('#stage-model').textContent = category() === 'tops' ? 'Tee' : 'Trousers'; stage?.setModel(category()); }));
-$('#stage-model').textContent = category() === 'tops' ? 'Tee' : 'Trousers';
+$('#categories').addEventListener('click', () => setTimeout(showPiece));
+showPiece();
 
 /* ---------------- 3D ---------------- */
-let stage = null;
+
 const turn = d => stage?.turn(d);
 $('#turn-left').addEventListener('click', () => turn(-.5));
 $('#turn-right').addEventListener('click', () => turn(.5));
@@ -123,6 +159,7 @@ later(async () => {
   try { THREE = await import('/vendor/three/three.module.js'); } catch { return; }
   const { makeStudio } = await import('/studio-3d.js').catch(() => ({}));
   if (!makeStudio) return;
-  stage = makeStudio(THREE, { hero: $('#hero3d'), stage: $('#stage3d'), model: category(), reducedMotion });
+  stage = makeStudio(THREE, { hero: $('#hero3d'), stage: $('#stage3d'), model: piece(), reducedMotion });
   stage.setStep(current + 1);
+  if (heroPiece) stage.showHero(order[heroPiece]);
 });
