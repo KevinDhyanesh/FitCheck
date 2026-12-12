@@ -1,8 +1,6 @@
 <div align="center">
 
-<img src="public/brand-mark.svg" alt="DripCheck logo" width="88" height="88" />
-
-# DripCheck
+<img src="docs/dripcheck-logo.png" alt="DripCheck" width="800" />
 
 **Stop guessing. Start fitting.**
 
